@@ -45,3 +45,5 @@ shasum -a 256 -c Flow-Windows-x64.zip.sha256
 ```
 
 为该提交创建形如 `v1.3.1` 的标签，在 GitHub Release 草稿中上传 DMG、ZIP 和两个校验文件。核对摘要后再发布为最新版。首页的下载入口依赖固定文件名。只提交源码和模拟数据预览，勿提交安装包、用户配置或真实日志。
+
+如需启用 GitHub Actions，可将[工作流示例](build.yml.example)保存为 `.github/workflows/build.yml`。它会在推送 main、拉取请求或手动触发时运行上述脚本，把两个包分别上传至 Artifacts。正式发布仍需创建 Release。
