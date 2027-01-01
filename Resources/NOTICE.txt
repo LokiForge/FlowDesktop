@@ -1,0 +1,7 @@
+Flow · https://github.com/LokiForge/FlowDesktop
+
+Mihomo v1.19.35 (unmodified binaries, GNU GPL v3)
+Source and build files: https://github.com/MetaCubeX/mihomo/tree/v1.19.35
+Source archive: https://github.com/MetaCubeX/mihomo/archive/refs/tags/v1.19.35.tar.gz
+License: Mihomo-LICENSE
+Rule data and corresponding source: see rules/NOTICE.txt (Service/rules on macOS).

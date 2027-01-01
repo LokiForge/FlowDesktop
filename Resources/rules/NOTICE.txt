@@ -1,0 +1,8 @@
+MetaCubeX/meta-rules-dat, GNU GPL v3. See LICENSE.
+https://github.com/MetaCubeX/meta-rules-dat
+
+Unmodified mainland China and private-network rule data from the 2026-12-13 snapshot.
+https://github.com/MetaCubeX/meta-rules-dat/tree/113ba83fab9e7ac20a4ea7608764270ec7baa662/geo
+
+*-domain.mrs corresponds to geosite/*.mrs and *-ip.mrs to geoip/*.mrs.
+The matching .list files are in the same upstream directories.

@@ -1,0 +1,18 @@
+.build/
+dist/
+.vendor/
+.DS_Store
+.swiftpm/
+*.xcuserstate
+
+Windows/**/bin/
+Windows/**/obj/
+
+# Local runtime exports and signing material
+Library.plist
+library.dat
+*.jsonl
+.env
+.env.*
+*.p12
+*.pfx
