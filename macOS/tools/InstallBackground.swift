@@ -14,7 +14,7 @@ for scale in [1, 2] {
     context.cgContext.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
     let paper = NSColor(srgbRed: 0.93, green: 0.95, blue: 1, alpha: 1)
     NSGradient(starting: .white, ending: paper)!.draw(in: NSRect(origin: .zero, size: size), angle: 90)
-    let instruction = NSAttributedString(string: "将 Flow 拖到「应用程序」", attributes: [
+    let instruction = NSAttributedString(string: "将 VeyKite 拖到「应用程序」", attributes: [
         .font: NSFont.systemFont(ofSize: 19, weight: .semibold),
         .foregroundColor: NSColor(srgbRed: 0.12, green: 0.16, blue: 0.24, alpha: 1)
     ])

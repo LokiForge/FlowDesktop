@@ -28,8 +28,9 @@ use windows_sys::Win32::{
     UI::Shell::*,
 };
 const PIPE: &str = "无法验证本地 TUN 进程，请重试。";
-const FILE: &str = "无法访问当前 Windows 账户的 Flow 数据。";
+const FILE: &str = "无法访问当前 Windows 账户的 VeyKite 数据。";
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+// Keep the existing Run value so re-enabling login replaces the old executable.
 const NAME: &str = "Flow (cn.astation.mihomo)";
 fn wide(s: impl AsRef<OsStr>) -> Vec<u16> {
     s.as_ref().encode_wide().chain([0]).collect()
@@ -180,7 +181,7 @@ pub fn runtime(tun: bool) -> Result<tempfile::TempDir> {
     if !tun {
         fs::create_dir_all(base()?).map_err(|_| FILE)?;
         return tempfile::Builder::new()
-            .prefix("flow-")
+            .prefix("veykite-")
             .tempdir_in(base()?)
             .map_err(|_| FILE.into());
     }
@@ -197,7 +198,7 @@ pub fn runtime(tun: bool) -> Result<tempfile::TempDir> {
         let dir = String::from_utf16_lossy(std::slice::from_raw_parts(p, len));
         windows_sys::Win32::System::Com::CoTaskMemFree(p.cast());
         let tmp = tempfile::Builder::new()
-            .prefix("FlowTun-")
+            .prefix("VeyKiteTun-")
             .tempdir_in(dir)
             .map_err(|_| FILE)?;
         let mut sd = null_mut();
@@ -260,7 +261,7 @@ pub fn adapter_up() -> bool {
         while let Some(n) = it.as_ref() {
             if n.OperStatus == IfOperStatusUp
                 && !n.FriendlyName.is_null()
-                && wide("Flow")
+                && wide("VeyKite")
                     .iter()
                     .enumerate()
                     .all(|(i, c)| *n.FriendlyName.add(i) == *c)
@@ -283,7 +284,7 @@ pub fn adapter_up() -> bool {
     }
 }
 fn pipe_name(id: Uuid) -> String {
-    format!(r"\\.\pipe\cn.astation.Flow-{}", id.simple())
+    format!(r"\\.\pipe\cn.astation.VeyKite-{}", id.simple())
 }
 fn start() -> Result<File> {
     let id = Uuid::new_v4();

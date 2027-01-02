@@ -76,7 +76,7 @@ impl App {
             l.test_urls.push(l.test_url.clone());
         }
         let mut agent = Agent::open(path)?;
-        agent.event("Flow 已启动", false);
+        agent.event("VeyKite 已启动", false);
         let mut app = Self {
             l,
             host,

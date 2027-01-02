@@ -153,7 +153,7 @@ impl Engine {
         let root = crate::windows::runtime(tun)?;
         #[cfg(not(windows))]
         let root = tempfile::Builder::new()
-            .prefix("flow.")
+            .prefix("veykite.")
             .tempdir_in("/private/tmp")
             .map_err(|_| IO)?;
         let exe = if tun {
@@ -360,7 +360,7 @@ impl Engine {
         "sniffer":{"enable":self.tun,"parse-pure-ip":true,"override-destination":false,"sniff":{"TLS":{"ports":[443,8443]},"HTTP":{"ports":[80,8080]},"QUIC":{"ports":[443,8443]}}}
         });
         if cfg!(windows) {
-            config["tun"]["device"] = "Flow".into()
+            config["tun"]["device"] = "VeyKite".into()
         }
         let file = dir.path().join("config.json");
         fs::write(&file, config.to_string()).map_err(|_| IO)?;
@@ -503,7 +503,7 @@ impl Engine {
                 thread::sleep(Duration::from_millis(100));
             }
         }
-        Err("Flow 虚拟网卡未就绪，请先断开其他 TUN 或 VPN。".into())
+        Err("VeyKite 虚拟网卡未就绪，请先断开其他 TUN 或 VPN。".into())
     }
     #[cfg(any(windows, test))]
     pub fn reload(&mut self, plan: &Value) -> Result<Value> {

@@ -1,4 +1,4 @@
-Flow · https://github.com/LokiForge/FlowDesktop
+VeyKite · https://github.com/LokiForge/VeyKite
 Made with Slint · https://slint.dev
 
 Mihomo v1.19.35 (unmodified binaries, GNU GPL v3)

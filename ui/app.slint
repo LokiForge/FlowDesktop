@@ -37,8 +37,10 @@ component Action inherits Rectangle {
     }
     touch := TouchArea { enabled:root.enabled;mouse-cursor:pointer; clicked=>{root.clicked();} }
 }
-export component FlowWindow inherits Window {
-    title: "Flow"; preferred-width:790px; preferred-height:594px; min-width:730px; min-height:500px;
+export component VeyKiteWindow inherits Window {
+    out property <image> kite: @image-url("kite.png");
+    icon: root.kite;
+    title: "VeyKite"; preferred-width:790px; preferred-height:594px; min-width:730px; min-height:500px;
     background:Theme.bg;default-font-size:14px;
     in property <[Entry]> rows;
     in property <[string]> schemes;
@@ -87,10 +89,8 @@ export component FlowWindow inherits Window {
     VerticalLayout {
         Rectangle { height:65px; background:Theme.card;
             HorizontalLayout { padding-left:22px;padding-right:22px;padding-top:17px;padding-bottom:16px;spacing:4px;
-                Rectangle {width:32px;height:32px;background:@linear-gradient(40deg,#1657c6,#03b5cb);border-radius:9px;
-                    Path {x:6px;y:9px;width:20px;height:14px;stroke:white;stroke-width:2.6px;stroke-line-cap:round;commands:"M0 7 C10 7 10 0 20 0 M0 14 C10 14 10 7 20 7";}
-                }
-                Label {text:" Flow";font-size:21px;font-weight:750;width:74px;}
+                Image {width:32px; height:32px; source:root.kite; image-fit:contain;}
+                Label {text:" VeyKite";font-size:21px;font-weight:750;width:104px;}
                 Rectangle { horizontal-stretch:1; }
                 for title[i] in ["节点","订阅","规则","日志","测试链接","设置"]: Action {label:title;flat:true;selected:root.tab==i;clicked=>{root.tab=i;root.query="";root.act("tab","");}}
             }
@@ -175,7 +175,7 @@ export component FlowWindow inherits Window {
             }
             if root.tab==5: Rectangle {background:Theme.card;border-radius:11px;vertical-stretch:1;
                 VerticalLayout {padding:22px;spacing:17px;alignment:start;
-                    Label{text:"Flow  "+root.version;font-size:21px;font-weight:700;}
+                    Label{text:"VeyKite  "+root.version;font-size:21px;font-weight:700;}
                     HorizontalLayout {Label{text:root.update-text;color:Theme.muted;} Action{label:root.update-action;primary:true;clicked=>{root.act("update","");}}}
                     Rectangle {height:1px;background:Theme.line;}
                     HorizontalLayout {Label{text:"登录时启动";}Action{label:root.login?"关闭":"开启";clicked=>{root.act("login","");}}}
@@ -185,7 +185,7 @@ export component FlowWindow inherits Window {
                     }
                     Label{text:"测速链接    "+root.test-url;color:Theme.muted;}
                     Label{text:"Made with Slint   ·   Mihomo v1.19.35";color:Theme.muted;font-size:12px;}
-                    HorizontalLayout {alignment:end;Action{label:"退出 Flow";clicked=>{root.act("quit","");}}}
+                    HorizontalLayout {alignment:end;Action{label:"退出 VeyKite";clicked=>{root.act("quit","");}}}
                 }
             }
         }

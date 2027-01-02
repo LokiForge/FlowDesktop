@@ -1,13 +1,15 @@
-# Flow 使用指南
+# VeyKite 使用指南
 
-[首页](../README.md) · [下载最新版](https://github.com/LokiForge/FlowDesktop/releases/latest) · [从源码构建](development.md)
+[首页](../README.md) · [下载最新版](https://github.com/LokiForge/VeyKite/releases/latest) · [从源码构建](development.md)
 
 ## 安装和升级
 
-- **Mac**　需要 Apple 芯片和 macOS 14 或更高版本。退出旧版，打开 DMG，将 Flow 拖到「应用程序」。从「应用程序」运行。首次连接或服务版本变化时，在「设置」安装或更新 TUN 服务。服务准备好且有节点后会自动连接。关闭窗口会收起到菜单栏。
-- **Windows**　需要 Windows 10 / 11 x64。从 1.3.1 升级时，如安装过 FlowTun，用旧版齿轮菜单卸载服务，再从托盘退出。将新版 ZIP 完整解压到新目录，保留 core 文件夹，运行 Flow.exe。每次点「连接」时按系统提示授权。辅助进程只在连接期间运行，断开后结束。新版不使用旧版服务，也无需 .NET 和 WebView2。移动目录后请重新启用登录启动。
+**从 Flow 迁移**　请先手动下载 VeyKite，旧版检查更新使用此前的仓库地址和文件名。若开启了登录启动，先在旧版中关闭，然后退出 Flow。在同一系统账户下，VeyKite 沿用原配置和节点，无需重新导入。请勿同时运行两个版本。确认新版本正常后，可移除旧应用并在 VeyKite 中重新开启登录启动。
 
-「设置」→「检查更新」会匿名查询 GitHub 上的最新正式版。只有当前平台的安装包已经上传、下载路径与版本吻合且具有 SHA-256 摘要时，才提示有新版。点击「查看发布页」后自行下载安装。应用不会在后台替换文件或强制重启。1.3.1 没有检查更新入口，首次升级请从上方链接下载。
+- **Mac**　需要 Apple 芯片和 macOS 14 或更高版本。退出旧版，打开 DMG，将 VeyKite 拖到「应用程序」。从「应用程序」运行。首次连接或服务版本变化时，在「设置」安装或更新 TUN 服务。服务准备好且有节点后会自动连接。关闭窗口会收起到菜单栏。
+- **Windows**　需要 Windows 10 / 11 x64。从 1.3.1 升级时，如安装过 FlowTun，用旧版齿轮菜单卸载服务，再从托盘退出。将新版 ZIP 完整解压到新目录，保留 core 文件夹，运行 VeyKite.exe。每次点「连接」时按系统提示授权。辅助进程只在连接期间运行，断开后结束。新版不使用旧版服务，也无需 .NET 和 WebView2。移动目录后请重新启用登录启动。
+
+「设置」→「检查更新」会匿名查询 GitHub 上的最新正式版。只有当前平台的安装包已经上传、下载路径与版本吻合且具有 SHA-256 摘要时，才提示有新版。点击「查看发布页」后自行下载安装。应用不会在后台替换文件或强制重启。
 
 ## 订阅与单个节点
 
@@ -25,7 +27,7 @@
 
 ![规则页示例](images/rules.png)
 
-首次连接前，请断开其他 VPN 和 TUN，清除其他应用的系统代理。Flow 不修改系统代理。关闭窗口不会断开，退出应用才停止隧道。隧道停止时系统可能直连。
+首次连接前，请断开其他 VPN 和 TUN，清除其他应用的系统代理。VeyKite 不修改系统代理。关闭窗口不会断开，退出应用才停止隧道。隧道停止时系统可能直连。
 
 - 「绕过大陆」默认局域网和中国大陆直连，其他目标走所选节点。
 - 「全局」把接管的流量交给所选节点。「直连」仍保持 TUN 开启，将接管的流量直接发出。
@@ -34,7 +36,7 @@
 
 ## 数据、日志和配置
 
-Mac 数据目录为 `~/Library/Application Support/cn.astation.mihomo/`，新版在本机使用 `Flow-v2.json`，旧版 Library.plist 保留。Mac 数据未额外加密。Windows 数据目录为 `%LOCALAPPDATA%\cn.astation.mihomo\Flow`，新版使用当前用户的 DPAPI 加密 `library-v2.dat`，旧版 library.dat 保留。首次使用旧版数据后，两个版本的改动不会互相同步。请勿分享这些文件。
+Mac 数据目录为 `~/Library/Application Support/cn.astation.mihomo/`，新版在本机使用 `Flow-v2.json`，旧版 Library.plist 保留。Mac 数据未额外加密。Windows 数据目录为 `%LOCALAPPDATA%\cn.astation.mihomo\Flow`，新版使用当前用户的 DPAPI 加密 `library-v2.dat`，旧版 library.dat 保留。VeyKite 和 Flow 1.4.0 共用上述新版数据文件。若从 1.3.1 迁移，保存后的改动不会写回 Library.plist 或 library.dat。请勿分享这些文件。
 
 「日志」可筛选普通事件和错误。采样可能遗漏短连接。点击「清空」会清空各分类记录。Agent 子目录中有以下文件。
 

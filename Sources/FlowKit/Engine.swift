@@ -70,7 +70,7 @@ public final class Engine {
             for file in Routing.providerFiles(in: rulesDirectory).values {
                 guard let info = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
                       info.isRegularFile == true, (info.fileSize ?? 0) > 0 else {
-                    throw FlowError("分流文件 \(file.lastPathComponent) 缺失或不可用，请重新安装 Flow。")
+                    throw FlowError("分流文件 \(file.lastPathComponent) 缺失或不可用，请重新安装 VeyKite。")
                 }
             }
         }

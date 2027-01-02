@@ -4,13 +4,13 @@ use semver::Version;
 use serde::Deserialize;
 use std::{io::Read, time::Duration};
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
-pub const LATEST: &str = "https://github.com/LokiForge/FlowDesktop/releases/latest";
-const REPO: &str = "/LokiForge/FlowDesktop/releases";
-const API: &str = "https://api.github.com/repos/LokiForge/FlowDesktop/releases/latest";
+pub const LATEST: &str = "https://github.com/LokiForge/VeyKite/releases/latest";
+const REPO: &str = "/LokiForge/VeyKite/releases";
+const API: &str = "https://api.github.com/repos/LokiForge/VeyKite/releases/latest";
 pub const FILE: &str = if cfg!(windows) {
-    "Flow-Windows-x64.zip"
+    "VeyKite-Windows-x64.zip"
 } else {
-    "Flow-macOS-arm64.dmg"
+    "VeyKite-macOS-arm64.dmg"
 };
 #[derive(Deserialize)]
 struct Asset {
@@ -96,7 +96,7 @@ fn page(client: &Client) -> Option<(Version, bool)> {
 }
 pub fn check() -> Option<(Version, bool)> {
     let c = Client::builder()
-        .user_agent("FlowDesktop")
+        .user_agent("VeyKite")
         .https_only(true)
         .redirect(redirect::Policy::none())
         .timeout(Duration::from_secs(9))
@@ -110,6 +110,18 @@ pub fn check() -> Option<(Version, bool)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn renamed_release_paths() {
+        let file = if cfg!(windows) {
+            "VeyKite-Windows-x64.zip"
+        } else {
+            "VeyKite-macOS-arm64.dmg"
+        };
+        let path = format!("/LokiForge/VeyKite/releases/download/v{CURRENT}/{file}");
+        assert_eq!(asset(&Version::parse(CURRENT).unwrap()), path);
+        assert_eq!(API, format!("https://api.github.com/repos{REPO}/latest"));
+        assert_eq!(LATEST, format!("https://github.com{REPO}/latest"));
+    }
     #[test]
     fn only_complete_platform_release() {
         let mut r = serde_json::json!({"tag_name":"v1.5.0","draft":false,"prerelease":false,"assets":[{"name":FILE,"state":"uploaded","size":1,"digest":format!("sha256:{}","b".repeat(64)),"browser_download_url":format!("https://github.com{REPO}/download/v1.5.0/{FILE}")}]});

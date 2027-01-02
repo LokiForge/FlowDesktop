@@ -1,16 +1,16 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-if [[ ! -d dist/Flow.app || -L dist/Flow.app ]]; then
+if [[ ! -d dist/VeyKite.app || -L dist/VeyKite.app ]]; then
     printf '未找到发布包，请先运行 bash Scripts/build.sh。\n' >&2
     exit 1
 fi
 
-target=/Applications/Flow.app
-work=$(mktemp -d "/Applications/.Flow.XXXXXXXX")
+target=/Applications/VeyKite.app
+work=$(mktemp -d "/Applications/.VeyKite.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
-app="$work/Flow.app"
-ditto dist/Flow.app "$app"
+app="$work/VeyKite.app"
+ditto dist/VeyKite.app "$app"
 codesign --verify --deep --strict "$app"
 
 check_bundle() {
@@ -18,7 +18,7 @@ check_bundle() {
     [[ -d "$bundle" && ! -L "$bundle" && ! -L "$bundle/Contents" &&
        ! -L "$bundle/Contents/Info.plist" &&
        $(plutil -extract CFBundleIdentifier raw "$bundle/Contents/Info.plist") == cn.astation.mihomo.flow ]] || {
-        printf '无法确认 Flow 应用身份，已取消安装：%s\n' "$bundle" >&2
+        printf '无法确认 VeyKite 应用身份，已取消安装：%s\n' "$bundle" >&2
         exit 1
     }
 }
@@ -35,7 +35,7 @@ import Darwin
 let args = CommandLine.arguments
 let flags = args[3] == "replace" ? RENAME_SWAP : RENAME_EXCL
 guard renamex_np(args[1], args[2], UInt32(flags)) == 0 else {
-    perror("Flow.app")
+    perror("VeyKite.app")
     exit(1)
 }
 SWIFT

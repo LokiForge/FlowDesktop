@@ -1,21 +1,23 @@
-# Flow
+# VeyKite
 
-[Mac 下载](https://github.com/LokiForge/FlowDesktop/releases/latest/download/Flow-macOS-arm64.dmg)　·　[Windows 下载](https://github.com/LokiForge/FlowDesktop/releases/latest/download/Flow-Windows-x64.zip)　·　[使用指南](docs/usage.md)　·　[从源码构建](docs/development.md)　·　[版本记录](https://github.com/LokiForge/FlowDesktop/releases)
+[Mac 下载](https://github.com/LokiForge/VeyKite/releases/latest/download/VeyKite-macOS-arm64.dmg)　·　[Windows 下载](https://github.com/LokiForge/VeyKite/releases/latest/download/VeyKite-Windows-x64.zip)　·　[使用指南](docs/usage.md)　·　[从源码构建](docs/development.md)　·　[版本记录](https://github.com/LokiForge/VeyKite/releases)
 
-Flow 是基于 [Mihomo](https://github.com/MetaCubeX/mihomo) 的菜单栏与托盘客户端。macOS 和 Windows 共用 Rust 应用逻辑和 Slint 界面，可以管理订阅、粘贴单个节点、测试延迟、按域名或 IP 分流。只使用 TUN，不更改系统代理。
+VeyKite 是基于 [Mihomo](https://github.com/MetaCubeX/mihomo) 的菜单栏与托盘客户端。macOS 和 Windows 共用 Rust 应用逻辑和 Slint 界面，可以管理订阅、粘贴单个节点、测试延迟、按域名或 IP 分流。请自备订阅或节点。VeyKite 只使用 TUN，不更改系统代理。
 
-![Flow 节点页，模拟数据展示节点选择、速率和延迟](docs/images/nodes.png)
+![VeyKite 节点页，模拟数据展示节点选择、速率和延迟](docs/images/nodes.png)
 
 ## 下载与更新
 
 | 平台 | 安装 |
 | --- | --- |
-| macOS 14 及以上，Apple 芯片 | 打开 [DMG](https://github.com/LokiForge/FlowDesktop/releases/latest/download/Flow-macOS-arm64.dmg)，将 Flow 拖入「应用程序」。使用临时签名，未经 Apple 公证。 |
-| Windows 10 / 11 x64 预览版 | 完整解压 [ZIP](https://github.com/LokiForge/FlowDesktop/releases/latest/download/Flow-Windows-x64.zip)，以普通用户身份运行 `Flow.exe`。保留 `core` 目录。无需 .NET 和 WebView2。未签名，UAC 和 TUN 仍待实机验证。 |
+| macOS 14 及以上，Apple 芯片 | 打开 [DMG](https://github.com/LokiForge/VeyKite/releases/latest/download/VeyKite-macOS-arm64.dmg)，将 VeyKite 拖入「应用程序」。使用临时签名，未经 Apple 公证。 |
+| Windows 10 / 11 x64 预览版 | 完整解压 [ZIP](https://github.com/LokiForge/VeyKite/releases/latest/download/VeyKite-Windows-x64.zip)，以普通用户身份运行 `VeyKite.exe`。保留 `core` 目录。无需 .NET 和 WebView2。未签名，UAC 和 TUN 仍待实机验证。 |
 
-**从 Windows 1.3.1 升级**　如已安装 FlowTun，请先通过旧版齿轮菜单卸载该服务，再从托盘退出并将新版解压到新目录。新版在连接时单独请求授权，断开后结束辅助进程。
+**从 Flow 升级**　这次更名请手动下载新版。若开启了登录启动，请先关闭。退出 Flow 后再安装 VeyKite。新版沿用同一账户下的配置和节点。详见[迁移说明](docs/usage.md#安装和升级)。
 
-从 1.4.0 起，在「设置」中点「检查更新」。发现对应平台的新版后，可打开[发布页](https://github.com/LokiForge/FlowDesktop/releases/latest)下载。更新前请先退出旧版。发布页同时提供 SHA-256 校验文件。
+**从 Windows 版 Flow 1.3.1 升级**　如已安装 FlowTun，请先通过旧版齿轮菜单卸载该服务，再从托盘退出并将新版解压到新目录。新版在连接时单独请求授权，断开后结束辅助进程。
+
+在「设置」中点「检查更新」。发现对应平台的新版后，可打开[发布页](https://github.com/LokiForge/VeyKite/releases/latest)下载。更新前请先退出旧版。发布页同时提供 SHA-256 校验文件。
 
 ![设置中的检查更新入口](docs/images/settings.png)
 

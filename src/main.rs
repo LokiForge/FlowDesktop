@@ -28,7 +28,7 @@ fn row(id: &str, title: &str) -> Entry {
         ..Default::default()
     }
 }
-fn rows(w: &FlowWindow, v: &View) {
+fn rows(w: &VeyKiteWindow, v: &View) {
     let l = &v.l;
     let q = w.get_query().to_lowercase();
     let mut items = Vec::new();
@@ -154,7 +154,7 @@ fn status(v: &View) -> &'static str {
         "TUN 已断开"
     }
 }
-fn render(w: &FlowWindow, v: &View) {
+fn render(w: &VeyKiteWindow, v: &View) {
     let l = &v.l;
     w.set_message(v.msg.clone().into());
     w.set_failed(v.failed);
@@ -202,7 +202,7 @@ fn render(w: &FlowWindow, v: &View) {
     w.set_login(v.sys["login"] == true);
     rows(w, v);
 }
-fn close(w: &FlowWindow) {
+fn close(w: &VeyKiteWindow) {
     w.set_dialog("".into());
     w.set_item("".into());
     w.set_first("".into());
@@ -211,7 +211,7 @@ fn close(w: &FlowWindow) {
     w.set_issue("".into());
     w.set_mask(true)
 }
-fn dialog(w: &FlowWindow, v: &View, kind: &str, id: &str) {
+fn dialog(w: &VeyKiteWindow, v: &View, kind: &str, id: &str) {
     close(w);
     w.set_item(id.into());
     w.set_dialog(kind.into());
@@ -253,7 +253,7 @@ fn dialog(w: &FlowWindow, v: &View, kind: &str, id: &str) {
     };
     w.set_heading(label.into());
 }
-fn check_update(w: &FlowWindow) {
+fn check_update(w: &VeyKiteWindow) {
     if w.get_update_action() == "查看发布页" {
         #[cfg(windows)]
         let mut cmd = std::process::Command::new("explorer.exe");
@@ -288,7 +288,7 @@ fn check_update(w: &FlowWindow) {
     });
 }
 fn dispatch(
-    w: &FlowWindow,
+    w: &VeyKiteWindow,
     state: &RefCell<View>,
     tx: &mpsc::Sender<Action>,
     mut key: String,
@@ -394,36 +394,28 @@ fn dispatch(
         w.get_viewed().into(),
     ));
 }
-fn tray() -> std::result::Result<tray_icon::TrayIcon, Box<dyn std::error::Error>> {
+fn tray(
+    window: &VeyKiteWindow,
+) -> std::result::Result<tray_icon::TrayIcon, Box<dyn std::error::Error>> {
     let menu = Menu::new();
     for (id, title) in [
-        ("show", "打开 Flow"),
+        ("show", "打开 VeyKite"),
         ("connect", "连接 / 断开 TUN"),
         ("refresh", "更新全部订阅"),
         ("settings", "设置与更新"),
-        ("quit", "退出 Flow"),
+        ("quit", "退出 VeyKite"),
     ] {
         menu.append(&MenuItem::with_id(id, title, true, None))?;
     }
-    let mut rgba = vec![];
-    for y in 0..32 {
-        for x in 0..32 {
-            let wave = ((x as f32 - 16.) / 5.).tanh() * 4.;
-            let on =
-                x > 4 && x < 28 && [12., 20.].iter().any(|h| (y as f32 - h + wave).abs() < 1.7);
-            let d = (x as i32 - 16).abs().saturating_sub(9).max(0).pow(2)
-                + (y as i32 - 16).abs().saturating_sub(9).max(0).pow(2);
-            rgba.extend(if on {
-                [255, 255, 255, 255]
-            } else {
-                [18, 123, 209, if d <= 45 { 255 } else { 0 }]
-            });
-        }
-    }
+    let kite = window
+        .get_kite()
+        .to_rgba8()
+        .ok_or("无法读取 VeyKite 图标。")?;
+    let icon = tray_icon::Icon::from_rgba(kite.as_bytes().to_vec(), kite.width(), kite.height())?;
     Ok(TrayIconBuilder::new()
         .with_menu(Box::new(menu))
-        .with_tooltip("Flow")
-        .with_icon(tray_icon::Icon::from_rgba(rgba, 32, 32)?)
+        .with_tooltip("VeyKite")
+        .with_icon(icon)
         .build()?)
 }
 fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
@@ -442,7 +434,7 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
         println!("{} {} {}", r.0, update::FILE, r.1);
         return Ok(());
     }
-    let w = FlowWindow::new()?;
+    let w = VeyKiteWindow::new()?;
     w.set_version(update::CURRENT.into());
     w.set_session_tun(cfg!(windows));
     w.set_update_text("手动检查 GitHub 上的正式版本".into());
@@ -458,13 +450,14 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
         PathBuf::from(std::env::var_os("HOME").ok_or("HOME")?)
             .join("Library/Application Support/cn.astation.mihomo")
     };
+    // Retain the existing profile path and single-instance lock across upgrades.
     #[cfg(windows)]
     let root = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA")?)
         .join("cn.astation.mihomo/Flow");
     fs::create_dir_all(&root)?;
     let lock = fs::File::create(root.join("desktop.lock"))?;
     lock.try_lock()
-        .map_err(|_| "Flow 已运行，请从菜单栏或托盘打开。")?;
+        .map_err(|_| "VeyKite 已运行，请从菜单栏或托盘打开。")?;
     let app = app::App::load(root.join("Agent"))?;
     let (tx, rx) = mpsc::channel();
     let (out, events) = mpsc::channel();
@@ -496,7 +489,7 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
     if !(args.iter().any(|a| a == "--login") && w.get_current()) {
         w.show()?
     }
-    let _tray = tray()?;
+    let _tray = tray(&w)?;
     let timer = slint::Timer::default();
     let weak = w.as_weak();
     timer.start(
@@ -576,14 +569,15 @@ fn main() {
         eprintln!("{e}");
         if std::env::args().len() == 1 {
             rfd::MessageDialog::new()
-                .set_title("Flow")
+                .set_title("VeyKite")
                 .set_description(e.to_string())
                 .show();
         }
         std::process::exit(1)
     }
 }
-fn preview(w: FlowWindow, dest: &str) -> std::result::Result<(), Box<dyn std::error::Error>> {
+fn preview(w: VeyKiteWindow, dest: &str) -> std::result::Result<(), Box<dyn std::error::Error>> {
+    assert_eq!(w.get_kite().to_rgba8().unwrap().width(), 128);
     let mut v = View {
         online: true,
         sys: serde_json::json!({"current":true,"installed":true}),

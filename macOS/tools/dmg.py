@@ -5,7 +5,7 @@ from pathlib import Path
 app = Path(defines["app"])
 files = [str(app)]
 symlinks = {"Applications": "/Applications"}
-icon = str(app / "Contents/Resources/Flow.icns")
+icon = str(app / "Contents/Resources/VeyKite.icns")
 background = defines["background"]
 format = "UDZO"
 default_view = "icon-view"

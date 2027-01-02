@@ -7,6 +7,7 @@ import ServiceManagement
 typealias Object = [String: Any]
 let resources = Bundle.main.executableURL!.deletingLastPathComponent()
     .deletingLastPathComponent().appending(path: "Resources/Service")
+// Keep the Flow 1.4 data file across the product rename.
 let saved = Library.folder.appending(path: "Flow-v2.json")
 var connected = false
 let invalid = FlowError("无法处理本地请求。")

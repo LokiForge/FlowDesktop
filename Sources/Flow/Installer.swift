@@ -90,7 +90,7 @@ enum Installer {
                     return "cancelled"
                 end try
             end run
-            """, script, removing ? "Flow 需要卸载 TUN 后台服务。" : "Flow 需要安装 TUN 后台服务。"]
+            """, script, removing ? "VeyKite 需要卸载 TUN 后台服务。" : "VeyKite 需要安装 TUN 后台服务。"]
         let result = Pipe()
         task.standardOutput = result
         task.standardError = result

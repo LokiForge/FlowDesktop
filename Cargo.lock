@@ -1203,33 +1203,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4"
 
 [[package]]
-name = "flow-desktop"
-version = "1.4.0"
-dependencies = [
- "arboard",
- "base64 0.22.1",
- "chrono",
- "ipnet",
- "libc",
- "percent-encoding",
- "png",
- "reqwest",
- "rfd",
- "rusqlite",
- "semver",
- "serde",
- "serde_json",
- "sha2",
- "slint",
- "slint-build",
- "tempfile",
- "tray-icon",
- "url",
- "uuid",
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "foldhash"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5451,6 +5424,33 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "veykite-desktop"
+version = "1.4.1"
+dependencies = [
+ "arboard",
+ "base64 0.22.1",
+ "chrono",
+ "ipnet",
+ "libc",
+ "percent-encoding",
+ "png",
+ "reqwest",
+ "rfd",
+ "rusqlite",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2",
+ "slint",
+ "slint-build",
+ "tempfile",
+ "tray-icon",
+ "url",
+ "uuid",
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "vtable"

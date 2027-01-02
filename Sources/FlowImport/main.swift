@@ -28,7 +28,7 @@ do {
     let feeds = try FeedLoader.fromV2RayN()
     let count = try old.addFeeds(feeds)
     try old.save()
-    print("已保存 \(count) 个订阅，请在 Flow 中手动刷新获取节点。")
+    print("已保存 \(count) 个订阅，请在 VeyKite 中手动刷新获取节点。")
 } catch {
     print((error as? LocalizedError)?.errorDescription ?? "本机读取或保存失败。")
     exit(1)

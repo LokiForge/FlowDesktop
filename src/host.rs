@@ -9,10 +9,10 @@ pub struct Host {
 }
 impl Host {
     pub fn new() -> Result<Self> {
-        let err = "无法启动系统组件，请完整安装 Flow。";
+        let err = "无法启动系统组件，请完整安装 VeyKite。";
         let path = std::env::current_exe()
             .map_err(|_| err)?
-            .with_file_name("FlowHost");
+            .with_file_name("VeyKiteHost");
         let mut cmd = Command::new(path);
         let mut child = cmd
             .arg("--bridge")
@@ -25,7 +25,7 @@ impl Host {
         Ok(Self { child, out })
     }
     pub fn call(&mut self, method: &str, data: Value) -> Result<Value> {
-        let err = "本地服务通信中断，请重新启动 Flow。";
+        let err = "本地服务通信中断，请重新启动 VeyKite。";
         let input = self.child.stdin.as_mut().ok_or(err)?;
         serde_json::to_writer(&mut *input, &json!({"method":method,"data":data}))
             .map_err(|_| err)?;

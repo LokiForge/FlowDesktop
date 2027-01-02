@@ -7,25 +7,25 @@ bash Scripts/fetch-core-windows.sh
 mkdir -p dist .build
 work=$(mktemp -d "$PWD/.build/windows.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
-name=Flow-Windows-x64
+name=VeyKite-Windows-x64
 out="$work/$name"
 mkdir -p "$out/core/rules"
-cp "${CARGO_TARGET_DIR:-target}/x86_64-pc-windows-gnu/release/Flow.exe" "$out/"
+cp "${CARGO_TARGET_DIR:-target}/x86_64-pc-windows-gnu/release/VeyKite.exe" "$out/"
 cp .vendor/windows-amd64/mihomo.exe Resources/{NOTICE.txt,Mihomo-LICENSE} "$out/core/"
 cp Resources/rules/{*.mrs,LICENSE,NOTICE.txt} "$out/core/rules/"
 cp Windows/README.txt "$out/"
-x86_64-w64-mingw32-objdump -p "$out/Flow.exe" > "$work/pe.txt"
+x86_64-w64-mingw32-objdump -p "$out/VeyKite.exe" > "$work/pe.txt"
 if grep -Ei 'DLL Name:.*(webview|coreclr|mscoree|libgcc|libwinpthread|libstdc)' "$work/pe.txt"; then exit 1; fi
 python3 - "$out" <<'PY'
 import struct, sys
 from pathlib import Path
 out=Path(sys.argv[1])
-for exe in ["Flow.exe","core/mihomo.exe"]:
+for exe in ["VeyKite.exe","core/mihomo.exe"]:
     data = (out / exe).read_bytes()
     pe = struct.unpack_from("<I", data, 60)[0]
     if data[:2] != b"MZ" or data[pe:pe+6] != b"PE\0\0\x64\x86":
         raise SystemExit("Expected Windows x64 binary: " + exe)
-    if exe == "Flow.exe":
+    if exe == "VeyKite.exe":
         if struct.unpack_from("<H", data, pe+24+68)[0] != 2 or b"asInvoker" not in data:
             raise SystemExit("Missing GUI subsystem or UAC manifest")
 for file in ["cn-domain", "cn-ip", "private-domain", "private-ip"]:
@@ -48,7 +48,7 @@ mv "$work/$name.zip" "$work/$name.zip.sha256" dist/
     shasum -a 256 -c "$name.zip.sha256"
     for file in "$name"-*.zip "$name"-*.zip.sha256; do
         [[ -f "$file" && ! -L "$file" ]] || continue
-        [[ "$file" =~ ^Flow-Windows-x64-[0-9]+\.[0-9]+\.[0-9]+(-(preview|alpha|beta|rc)\.[0-9]+)?\.zip(\.sha256)?$ ]] || continue
+        [[ "$file" =~ ^VeyKite-Windows-x64-[0-9]+\.[0-9]+\.[0-9]+(-(preview|alpha|beta|rc)\.[0-9]+)?\.zip(\.sha256)?$ ]] || continue
         unlink "$file"
     done
 )
