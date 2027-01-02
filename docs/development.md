@@ -33,7 +33,7 @@ bash Scripts/build-release.sh
 
 ## 应用名称与图标
 
-[图标脚本](../Scripts/Icon.swift) 绘制风筝图案。修改后运行 `swift Scripts/Icon.swift --export` 更新 Slint 与系统托盘共用的 `ui/kite.png` 和 Windows 的 `Windows/VeyKite.ico`。构建 Mac 版时会生成配套的 ICNS 文件。
+[图标脚本](../Scripts/Icon.swift) 绘制彩色风筝图标。修改后运行 `swift Scripts/Icon.swift --export` 更新 Slint 与系统托盘共用的 `ui/kite.png` 和 Windows 的 `Windows/VeyKite.ico`。构建 Mac 版时会生成配套的 ICNS 文件。
 
 为兼容 Flow 1.4.0，保留 Mac 的应用标识、配置文件名、FlowService 服务名，以及 Windows 的账户目录和登录启动注册表项。发布附件和更新检测统一使用 VeyKite。
 

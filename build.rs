@@ -1,4 +1,5 @@
 fn main() {
+    println!("cargo:rerun-if-changed=ui/kite.png");
     slint_build::compile_with_config(
         "ui/app.slint",
         slint_build::CompilerConfiguration::new().with_style("fluent".into()),
