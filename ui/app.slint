@@ -149,6 +149,10 @@ export component VeyKiteWindow inherits Window {
     in property <string> message;
     in property <string> update-text;
     in property <string> update-action;
+    in property <bool> update-busy;
+    in property <bool> update-available;
+    in property <bool> update-fallback;
+    in property <bool> updating;
     in property <string> test-url;
     in property <string> summary;
     in property <bool> online;
@@ -188,6 +192,7 @@ export component VeyKiteWindow inherits Window {
             Tool {x:parent.width - 47px;size:20px;glyph:@image-url("icons/gear.svg");title:"设置";selected:root.tab==5;
                 clicked=>{if root.tab==5 {root.tab=root.previous-tab;} else {root.previous-tab=root.tab;root.tab=5;}root.query="";root.act("tab","");}
             }
+            if root.update-available && root.tab!=5:Rectangle {x:parent.width - 29px;y:12px;width:10px;height:10px;border-radius:5px;background:Theme.accent;border-width:1.5px;border-color:Theme.bg;}
         }
         Rectangle{height:1px;background:#ffffff26;}
         VerticalLayout {
@@ -320,7 +325,12 @@ export component VeyKiteWindow inherits Window {
                 }
                 Rectangle{height:186px;background:Theme.card;border-radius:10px;
                     VerticalLayout {padding-left:16px;padding-right:13px;padding-top:16px;padding-bottom:16px;spacing:17px;
-                        HorizontalLayout {height:28px;Label{text:root.update-text;color:Theme.muted;} Action{label:root.update-action;primary:true;clicked=>{root.act("update","");}}}
+                        HorizontalLayout {height:28px;spacing:8px;
+                            Label{text:root.update-text;color:root.update-available?Theme.ink:Theme.muted;}
+                            if root.update-fallback && !root.update-busy:Action{label:"发布页";flat:true;clicked=>{root.act("release-page","");}}
+                            if root.update-available && !root.update-busy:Tool{glyph:@image-url("icons/update.svg");title:"重新检查";clicked=>{root.act("recheck","");}}
+                            Action{label:root.update-action;primary:true;enabled:!root.update-busy;clicked=>{root.act("update","");}}
+                        }
                         Rectangle{height:1px;background:Theme.line;}
                         HorizontalLayout {height:28px;Label{text:"登录时启动";}Action{label:root.login?"关闭":"开启";clicked=>{root.act("login","");}}}
                         Rectangle{height:1px;background:Theme.line;}
@@ -359,6 +369,16 @@ export component VeyKiteWindow inherits Window {
                     Action{label:"取消";enabled:!root.busy;clicked=>{root.act("cancel","");}}
                     Action{label:root.busy?"处理中…":root.form?"保存":"确认";enabled:!root.busy;primary:true;clicked=>{root.act("submit","");}}
                 }
+            }
+        }
+    }
+    if root.updating: Rectangle {
+        background:#0009;
+        TouchArea {}
+        Rectangle {width:345px;height:92px;background:#29292d;border-radius:12px;border-color:#55555a;border-width:1px;
+            VerticalLayout {alignment:center;spacing:7px;
+                Label{text:"正在安装更新并重启…";font-weight:600;horizontal-alignment:center;}
+                Label{text:"正在断开连接并切换到新版，请稍候。";color:Theme.muted;horizontal-alignment:center;}
             }
         }
     }

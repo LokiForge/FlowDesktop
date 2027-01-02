@@ -17,7 +17,9 @@ VeyKite 是基于 [Mihomo](https://github.com/MetaCubeX/mihomo) 的菜单栏与�
 
 **从 Windows 版 Flow 1.3.1 升级**　如已安装 FlowTun，请先通过旧版齿轮菜单卸载该服务，再从托盘退出并将新版解压到新目录。新版在开启 TUN 时单独请求授权，断开后结束辅助进程。
 
-点击右上角齿轮，再点「检查更新」。发现对应平台的新版后，可打开[发布页](https://github.com/LokiForge/VeyKite/releases/latest)下载。更新前请先退出旧版。
+**从 1.5.1 起支持应用内更新。** 窗口打开后会自动检查正式版。设置齿轮出现蓝点时，点击齿轮 →「更新并重启」，应用会下载对应平台的安装包、验证并原地更新。安装时网络连接会短暂中断。详见[更新与恢复](docs/usage.md#应用内更新)。
+
+1.4.1 和 1.5.0 只有「查看发布页」，请从上方链接手动安装一次。Windows 请完整解压到可写目录，Mac 请先把应用拖出 DMG。
 
 ![设置中的检查更新入口](docs/images/settings.png)
 

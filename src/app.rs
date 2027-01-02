@@ -23,7 +23,12 @@ pub struct View {
     pub msg: String,
     pub failed: bool,
     pub completed: bool,
+    pub restarted: Option<Result<()>>,
     pub viewed: String,
+}
+pub enum Request {
+    Command(Action),
+    Install(crate::update::installer::Staged),
 }
 pub struct Action(
     pub String,
@@ -746,14 +751,49 @@ impl App {
         }
         self.view.viewed.clear();
         self.view.completed = false;
+        self.view.restarted = None;
         tx.send(v).is_ok()
     }
-    pub fn run(mut self, rx: mpsc::Receiver<Action>, tx: mpsc::Sender<View>) {
+    fn install(&mut self, package: crate::update::installer::Staged) -> Result<()> {
+        let mode = self.view.mode;
+        if mode != ConnectionMode::Off {
+            self.stop()?;
+        }
+        self.publish(false);
+        if let Err(err) = package.restart() {
+            if mode != ConnectionMode::Off
+                && mode.resume(cfg!(windows), self.view.sys["current"] == true)
+            {
+                let mut previous = self.l.clone();
+                if self.start(mode, &mut previous).is_err() {
+                    return Err(format!("{err} 请手动重新连接。"));
+                }
+            }
+            return Err(err.into());
+        }
+        Ok(())
+    }
+    pub fn run(mut self, rx: mpsc::Receiver<Request>, tx: mpsc::Sender<View>) {
         self.send(&tx);
         loop {
             match rx.recv_timeout(Duration::from_secs(1)) {
-                Ok(action) if action.0 == "quit" => break,
-                Ok(action) => {
+                Ok(Request::Command(action)) if action.0 == "quit" => break,
+                Ok(Request::Install(package)) => {
+                    // Serialized with all edits and agent imports. Preferences already
+                    // persist at commit time. Never replace binaries under a live tunnel.
+                    let result = self.install(package);
+                    let success = result.is_ok();
+                    if let Err(ref e) = result {
+                        self.message(Err(e.clone()));
+                        self.publish(true)
+                    }
+                    self.view.restarted = Some(result);
+                    if success {
+                        self.send(&tx);
+                        return;
+                    }
+                }
+                Ok(Request::Command(action)) => {
                     self.view.completed = true;
                     let clear = action.0 == "clear";
                     let r = self.exec(action);

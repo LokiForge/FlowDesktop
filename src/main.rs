@@ -13,7 +13,8 @@ mod windows;
 use windows as host;
 mod model;
 mod update;
-use app::{Action, View};
+mod updater;
+use app::{Action, Request, View};
 use model::ConnectionMode;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::{cell::RefCell, fs, path::PathBuf, rc::Rc, sync::mpsc, thread, time::Duration};
@@ -266,53 +267,15 @@ fn dialog(w: &VeyKiteWindow, v: &View, kind: &str, id: &str) {
     };
     w.set_heading(label.into());
 }
-fn check_update(w: &VeyKiteWindow) {
-    if w.get_update_action() == "查看发布页" {
-        #[cfg(windows)]
-        let mut cmd = std::process::Command::new("explorer.exe");
-        #[cfg(target_os = "macos")]
-        let mut cmd = std::process::Command::new("/usr/bin/open");
-        let _ = cmd.arg(update::LATEST).spawn();
-        return;
-    }
-    if w.get_update_action() == "检查中…" {
-        return;
-    }
-    w.set_update_action("检查中…".into());
-    w.set_update_text("正在查询 GitHub 发布信息…".into());
-    let weak = w.as_weak();
-    thread::spawn(move || {
-        let r = update::check();
-        let _ = weak.upgrade_in_event_loop(move |w| {
-            let (text, button) = match r {
-                Some((v, _)) if v <= semver::Version::parse(update::CURRENT).unwrap() => {
-                    ("已是最新版本".into(), "检查更新")
-                }
-                Some((v, true)) => (
-                    format!("发现新版本 {v}   ·   {}", update::FILE),
-                    "查看发布页",
-                ),
-                Some((v, false)) => (format!("版本 {v} 的安装包尚未就绪"), "检查更新"),
-                None => ("未能获取更新信息，请检查网络后重试。".into(), "检查更新"),
-            };
-            w.set_update_text(text.into());
-            w.set_update_action(button.into())
-        });
-    });
-}
 fn dispatch(
     w: &VeyKiteWindow,
     state: &RefCell<View>,
-    tx: &mpsc::Sender<Action>,
+    tx: &mpsc::Sender<Request>,
     mut key: String,
     mut id: String,
 ) {
     if key == "quit" {
         let _ = slint::quit_event_loop();
-        return;
-    }
-    if key == "update" {
-        check_update(w);
         return;
     }
     let tab = w.get_tab();
@@ -399,14 +362,14 @@ fn dispatch(
     if key == "proxy" || key == "direct" {
         w.set_query("".into());
     }
-    let _ = tx.send(Action(
+    let _ = tx.send(Request::Command(Action(
         key,
         id,
         w.get_first().into(),
         w.get_second().into(),
         w.get_third().into(),
         w.get_viewed().into(),
-    ));
+    )));
 }
 struct Tray {
     _icon: tray_icon::TrayIcon,
@@ -474,8 +437,8 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     if args.get(1).is_some_and(|s| s == "--check-update") {
-        let r = update::check().ok_or("GitHub 不可访问")?;
-        println!("{} {} {}", r.0, update::FILE, r.1);
+        let r = update::query().map_err(|_| "未能读取 GitHub 版本信息")?;
+        println!("{} {} {}", r.version, update::ASSET, r.digest.is_some());
         return Ok(());
     }
     slint::BackendSelector::new()
@@ -486,7 +449,7 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let w = VeyKiteWindow::new()?;
     w.set_version(update::CURRENT.into());
     w.set_session_tun(cfg!(windows));
-    w.set_update_text("手动检查 GitHub 上的正式版本".into());
+    w.set_update_text("自动检查 GitHub 正式版，确认后更新".into());
     w.set_update_action("检查更新".into());
     if args.len() == 3 && args[1] == "--preview" {
         return preview(w, &args[2]);
@@ -504,9 +467,25 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let root = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA")?)
         .join("cn.astation.mihomo/Flow");
     fs::create_dir_all(&root)?;
-    let lock = fs::File::create(root.join("desktop.lock"))?;
-    lock.try_lock()
-        .map_err(|_| "VeyKite 已运行，请从菜单栏或托盘打开。")?;
+    let after_update = args.len() == 2 && args[1] == "--after-update";
+    if after_update {
+        // No user state or network settings until the previous process releases its lock.
+        engine::check_bundle()?;
+        update::installer::ready()?;
+    }
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(root.join("desktop.lock"))?;
+    let until = std::time::Instant::now() + Duration::from_secs(20);
+    while lock.try_lock().is_err() {
+        if !after_update || std::time::Instant::now() >= until {
+            return Err("VeyKite 已运行，请从菜单栏或托盘打开。".into());
+        }
+        thread::sleep(Duration::from_millis(80));
+    }
     let app = app::App::load(root.join("Agent"))?;
     let (tx, rx) = mpsc::channel();
     let (out, events) = mpsc::channel();
@@ -522,9 +501,18 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
     });
     let weak = w.as_weak();
     let st = state.clone();
+    let updates = Rc::new(RefCell::new(updater::Updater::new()));
+    let update_click = updates.clone();
     let sender = tx.clone();
     w.on_act(move |k, id| {
         if let Some(w) = weak.upgrade() {
+            if w.get_updating() {
+                return;
+            }
+            if matches!(k.as_str(), "update" | "release-page" | "recheck") {
+                update_click.borrow_mut().click(&w, k.as_str());
+                return;
+            }
             dispatch(&w, &st, &sender, k.into(), id.into())
         }
     });
@@ -539,6 +527,7 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
         w.show()?
     }
     let tray = tray(&w)?;
+    let work = tx.clone();
     let timer = slint::Timer::default();
     let weak = w.as_weak();
     timer.start(
@@ -547,6 +536,14 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
         move || {
             let Some(w) = weak.upgrade() else { return };
             while let Ok(mut v) = events.try_recv() {
+                match v.restarted.take() {
+                    Some(Ok(())) => {
+                        let _ = slint::quit_event_loop();
+                        return;
+                    }
+                    Some(Err(e)) => updates.borrow_mut().failed(&w, &e),
+                    None => {}
+                }
                 let success = v.completed && !v.failed;
                 if v.completed {
                     w.set_busy(false);
@@ -588,6 +585,7 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
                     }
                 }
             }
+            updates.borrow_mut().poll(&w, &work);
             while let Ok(ev) = MenuEvent::receiver().try_recv() {
                 let key = ev.id.0;
                 if let Ok(mode) = ConnectionMode::from_label(&key) {
@@ -619,14 +617,14 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
         },
     );
     slint::run_event_loop_until_quit()?;
-    let _ = tx.send(Action(
+    let _ = tx.send(Request::Command(Action(
         "quit".into(),
         String::new(),
         String::new(),
         String::new(),
         String::new(),
         String::new(),
-    ));
+    )));
     let _ = worker.join();
     Ok(())
 }
