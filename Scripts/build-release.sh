@@ -12,5 +12,5 @@ cargo test --release --locked
 FLOW_BENCH=1 swift test
 bash Scripts/package-macos.sh
 bash Scripts/build-windows.sh
-(cd dist && shasum -a 256 -c VeyKite-macOS-arm64.dmg.sha256 VeyKite-Windows-x64.zip.sha256)
+(cd dist && shasum -a 256 VeyKite-macOS-arm64.dmg VeyKite-Windows-x64.zip)
 printf 'VeyKite v%s · dist/\n' "$version"

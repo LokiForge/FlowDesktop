@@ -41,4 +41,4 @@ bash Scripts/build-release.sh
 
 同步 Cargo.toml、Cargo.lock、Resources/Info.plist 和 Windows/app.manifest 中的版本。打包过程会检查 DMG 的签名、架构、布局和内容，以及 ZIP 的 PE 架构、动态依赖和规则文件。使用 [Actions 示例](build.yml.example)时，将其放在 .github/workflows/build.yml。工作流仅上传构建产物。
 
-在 `dist` 下运行 `shasum -a 256 -c VeyKite-*.sha256`。为已测试的提交创建形如 v1.4.1 的标签，在 GitHub Release 草稿上传两个固定名称的安装包和校验文件，核对摘要后再发布。不要提交个人数据或真实日志。
+构建脚本在终端输出两个安装包的 SHA-256。为已测试的提交创建形如 v1.4.1 的标签，在 GitHub Release 草稿中只上传 `VeyKite-macOS-arm64.dmg` 和 `VeyKite-Windows-x64.zip`，核对 GitHub 的附件摘要后再发布。不要提交个人数据或真实日志。

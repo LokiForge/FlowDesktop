@@ -38,14 +38,13 @@ cmp .vendor/windows-amd64/mihomo.exe "$out/core/mihomo.exe"
     cd "$work"
     COPYFILE_DISABLE=1 zip -q -X -r "$name.zip" "$name"
     unzip -tq "$name.zip"
-    shasum -a 256 "$name.zip" > "$name.zip.sha256"
-    shasum -a 256 -c "$name.zip.sha256"
 )
-mv "$work/$name.zip" "$work/$name.zip.sha256" dist/
+checksum=$(cd "$work" && shasum -a 256 "$name.zip")
+mv "$work/$name.zip" dist/
 # Keep one stable download path. Only retire legacy release names after verification.
 (
     cd dist
-    shasum -a 256 -c "$name.zip.sha256"
+    printf '%s\n' "$checksum" | shasum -a 256 -c -
     for file in "$name"-*.zip "$name"-*.zip.sha256; do
         [[ -f "$file" && ! -L "$file" ]] || continue
         [[ "$file" =~ ^VeyKite-Windows-x64-[0-9]+\.[0-9]+\.[0-9]+(-(preview|alpha|beta|rc)\.[0-9]+)?\.zip(\.sha256)?$ ]] || continue

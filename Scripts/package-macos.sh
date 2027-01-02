@@ -41,6 +41,6 @@ for binary in MacOS/VeyKite MacOS/VeyKiteHost Resources/Service/{FlowService,mih
 done
 (cd "$app/Contents/Resources/Service" && shasum -a 256 -c SHA256SUMS)
 hdiutil detach "$mount"
-(cd "$work" && shasum -a 256 "$name" > "$name.sha256")
-mv "$work/$name" "$work/$name.sha256" dist/
-(cd dist && shasum -a 256 -c "$name.sha256")
+checksum=$(cd "$work" && shasum -a 256 "$name")
+mv "$work/$name" dist/
+(cd dist && printf '%s\n' "$checksum" | shasum -a 256 -c -)

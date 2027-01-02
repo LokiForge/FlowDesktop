@@ -26,12 +26,12 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macOS-arm64
-          path: dist/VeyKite-macOS-arm64.dmg*
+          path: dist/VeyKite-macOS-arm64.dmg
           compression-level: 0
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Windows-x64
-          path: dist/VeyKite-Windows-x64.zip*
+          path: dist/VeyKite-Windows-x64.zip
           compression-level: 0
           if-no-files-found: error
