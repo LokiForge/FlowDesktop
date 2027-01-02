@@ -1,51 +1,26 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-if [[ -x .vendor/dotnet-osx/dotnet ]]; then
-    export DOTNET_ROOT="$PWD/.vendor/dotnet-osx"
-    export PATH="$DOTNET_ROOT:$PATH"
-    export DOTNET_CLI_HOME="$PWD/.vendor/cli"
-    export NUGET_PACKAGES="$PWD/.vendor/packages"
-fi
-export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
-command -v dotnet >/dev/null || { echo "需要 .NET 10 SDK"; exit 1; }
+export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+cargo build --release --locked --target x86_64-pc-windows-gnu
 bash Scripts/fetch-core-windows.sh
 mkdir -p dist .build
 work=$(mktemp -d "$PWD/.build/windows.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 name=Flow-Windows-x64
 out="$work/$name"
-dotnet publish Windows/Flow.csproj -c Release -o "$out" "$@"
+mkdir -p "$out/core/rules"
+cp "${CARGO_TARGET_DIR:-target}/x86_64-pc-windows-gnu/release/Flow.exe" "$out/"
+cp .vendor/windows-amd64/mihomo.exe Resources/{NOTICE.txt,Mihomo-LICENSE} "$out/core/"
+cp Resources/rules/{*.mrs,LICENSE,NOTICE.txt} "$out/core/rules/"
+cp Windows/README.txt "$out/"
+x86_64-w64-mingw32-objdump -p "$out/Flow.exe" > "$work/pe.txt"
+if grep -Ei 'DLL Name:.*(webview|coreclr|mscoree|libgcc|libwinpthread|libstdc)' "$work/pe.txt"; then exit 1; fi
 python3 - "$out" <<'PY'
-import json, shutil, struct, sys
+import struct, sys
 from pathlib import Path
-out = Path(sys.argv[1])
-assets = json.loads(Path("Windows/obj/project.assets.json").read_text())
-deps = next(iter(assets["project"]["frameworks"].values()))["downloadDependencies"]
-dest = out / "licenses"
-dest.mkdir()
-for package, files in {
-    "Microsoft.NETCore.App.Runtime.win-x64": ["LICENSE.TXT", "THIRD-PARTY-NOTICES.TXT"],
-    "Microsoft.WindowsDesktop.App.Runtime.win-x64": ["LICENSE"]
-}.items():
-    version = next(p["version"] for p in deps if p["name"] == package).strip("[]").split(",")[0]
-    for source in files:
-        paths = [Path(root) / package.lower() / version / source for root in assets["packageFolders"]]
-        shutil.copyfile(next(path for path in paths if path.exists()), dest / (package + "-" + source))
-
-def package(name):
-    rel = next(v["path"] for k,v in assets["libraries"].items() if k.startswith(name + "/"))
-    return next(Path(d)/rel for d in assets["packageFolders"] if (Path(d)/rel).is_dir())
-
-webview = package("Microsoft.Web.WebView2")
-for name in ["LICENSE.txt", "NOTICE.txt"]:
-    shutil.copyfile(webview/name, dest/("WebView2-" + name))
-for name in ["System.Diagnostics.EventLog", "System.ServiceProcess.ServiceController"]:
-    shutil.copyfile(package(name)/"THIRD-PARTY-NOTICES.TXT", dest/(name + "-NOTICES.txt"))
-shutil.copyfile(webview/"runtimes/win-x64/native/WebView2Loader.dll", out/"WebView2Loader.dll")
-for xml in out.glob("Microsoft.Web.WebView2.*.xml"):
-    xml.unlink()
-for exe in ["Flow.exe", "core/mihomo.exe", "WebView2Loader.dll"]:
+out=Path(sys.argv[1])
+for exe in ["Flow.exe","core/mihomo.exe"]:
     data = (out / exe).read_bytes()
     pe = struct.unpack_from("<I", data, 60)[0]
     if data[:2] != b"MZ" or data[pe:pe+6] != b"PE\0\0\x64\x86":
@@ -53,11 +28,6 @@ for exe in ["Flow.exe", "core/mihomo.exe", "WebView2Loader.dll"]:
     if exe == "Flow.exe":
         if struct.unpack_from("<H", data, pe+24+68)[0] != 2 or b"asInvoker" not in data:
             raise SystemExit("Missing GUI subsystem or UAC manifest")
-        if any(marker not in data for marker in [
-            b"System.Windows.Forms.dll", b"System.ServiceProcess.ServiceController.dll",
-            b"Microsoft.Web.WebView2.Core.dll", b"Flow.dll", b"flow.js", b"flow.css", b"index.html"
-        ]):
-            raise SystemExit("Missing application bundle")
 for file in ["cn-domain", "cn-ip", "private-domain", "private-ip"]:
     path = Path(file + ".mrs")
     if (out / "core/rules" / path).read_bytes() != (Path("Resources/rules") / path).read_bytes():

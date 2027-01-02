@@ -1,4 +1,5 @@
 Flow · https://github.com/LokiForge/FlowDesktop
+Made with Slint · https://slint.dev
 
 Mihomo v1.19.35 (unmodified binaries, GNU GPL v3)
 Source and build files: https://github.com/MetaCubeX/mihomo/tree/v1.19.35

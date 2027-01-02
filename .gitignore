@@ -16,3 +16,5 @@ library.dat
 .env.*
 *.p12
 *.pfx
+
+/target/

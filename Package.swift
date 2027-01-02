@@ -8,7 +8,7 @@ let package = Package(
         .target(name: "LocalHTTP", linkerSettings: [.linkedLibrary("curl")]),
         .target(name: "FlowKit", dependencies: ["LocalHTTP"]),
         .target(name: "FlowControl", dependencies: ["FlowKit"]),
-        .executableTarget(name: "Flow", dependencies: ["FlowKit", "FlowControl"]),
+        .executableTarget(name: "FlowHost", dependencies: ["FlowKit"], path: "Sources/Flow"),
         .executableTarget(name: "FlowImport", dependencies: ["FlowKit"]),
         .executableTarget(name: "FlowService", dependencies: ["FlowKit"]),
         .testTarget(name: "FlowKitTests", dependencies: ["FlowKit", "FlowControl"])

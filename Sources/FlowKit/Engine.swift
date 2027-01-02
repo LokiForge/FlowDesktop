@@ -58,6 +58,7 @@ public final class Engine {
             response = local_http(socket, url, nil, timeout)
         }
         defer { free(response.bytes) }
+        if response.status == 504 && path.hasPrefix("/group/PROXY/delay?") { return [:] }
         guard (200...299).contains(response.status) else { throw FlowError("内核接口无响应，请重新连接。") }
         guard let bytes = response.bytes, response.size > 0 else { return [:] }
         let data = Data(bytes: bytes, count: response.size)

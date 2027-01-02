@@ -3,6 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ $(uname -m) == arm64 ]] || { echo "此构建支持 Apple Silicon"; exit 1; }
 bash Scripts/fetch-core.sh
+export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH" MACOSX_DEPLOYMENT_TARGET=14.0
+cargo build --release --locked --target aarch64-apple-darwin
 swift build -c release
 bin=$(swift build -c release --show-bin-path)
 mkdir -p dist .build/Flow.iconset
@@ -17,7 +19,9 @@ iconutil -c icns .build/Flow.iconset -o "$res/Flow.icns"
 install -m 644 Resources/Info.plist "$app/Contents/Info.plist"
 install -m 644 Resources/Mihomo-LICENSE "$res/Mihomo-LICENSE"
 install -m 644 Resources/NOTICE.txt "$res/NOTICE.txt"
-install -m 755 "$bin/Flow" "$app/Contents/MacOS/Flow"
+install -m 755 "${CARGO_TARGET_DIR:-target}/aarch64-apple-darwin/release/Flow" "$app/Contents/MacOS/Flow"
+install -m 755 "$bin/FlowHost" "$app/Contents/MacOS/FlowHost"
+codesign --force --sign - --identifier cn.astation.mihomo.host "$app/Contents/MacOS/FlowHost"
 install -m 755 "$bin/FlowService" .vendor/mihomo "$service/"
 ditto Resources/rules "$service/rules"
 codesign --force --sign - --identifier cn.astation.mihomo.service "$service/FlowService"

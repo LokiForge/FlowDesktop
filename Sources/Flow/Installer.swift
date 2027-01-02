@@ -40,6 +40,8 @@ enum Installer {
         Bundle.main.resourceURL?.appendingPathComponent("Service", isDirectory: true)
     }
 
+    static var present: Bool { FileManager.default.fileExists(atPath: plist) }
+
     static var installed: Bool {
         guard let resources,
               let expected = try? Data(contentsOf: resources.appendingPathComponent("SHA256SUMS")),
