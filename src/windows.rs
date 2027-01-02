@@ -1,3 +1,4 @@
+mod proxy;
 // Windows OS integration. Only the short-lived TUN worker requests elevation.
 // Both ends authenticate their peer before any profile data is transmitted.
 use crate::{
@@ -431,6 +432,22 @@ impl Host {
     }
     pub fn call(&mut self, method: &str, data: Value) -> Result<Value> {
         match method {
+            "proxy-on" | "proxy-check" => {
+                let port = data
+                    .as_u64()
+                    .and_then(|p| u16::try_from(p).ok())
+                    .filter(|p| *p >= 1024)
+                    .ok_or(PIPE)?;
+                if method == "proxy-check" {
+                    return proxy::active(port).map(Value::Bool);
+                }
+                proxy::start(port)?;
+                return Ok(true.into());
+            }
+            "proxy-off" => {
+                proxy::restore()?;
+                return Ok(true.into());
+            }
             "load" => return load(),
             "save" => {
                 let mut f = tempfile::NamedTempFile::new_in(base()?).map_err(|_| FILE)?;

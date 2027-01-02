@@ -8,14 +8,30 @@ pub struct Host {
     out: BufReader<ChildStdout>,
 }
 impl Host {
+    #[cfg(target_os = "macos")]
     pub fn new() -> Result<Self> {
         let err = "无法启动系统组件，请完整安装 VeyKite。";
         let path = std::env::current_exe()
             .map_err(|_| err)?
             .with_file_name("VeyKiteHost");
+        Self::spawn(path, "--bridge")
+    }
+    pub fn system_worker() -> Result<Self> {
+        Self::spawn(
+            std::env::current_exe().map_err(|_| "无法定位 VeyKite。")?,
+            "--system-worker",
+        )
+    }
+    fn spawn(path: std::path::PathBuf, arg: &str) -> Result<Self> {
+        let err = "无法启动本地组件。";
         let mut cmd = Command::new(path);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000);
+        }
         let mut child = cmd
-            .arg("--bridge")
+            .arg(arg)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -23,6 +39,9 @@ impl Host {
             .map_err(|_| err)?;
         let out = BufReader::new(child.stdout.take().ok_or(err)?);
         Ok(Self { child, out })
+    }
+    pub fn alive(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
     }
     pub fn call(&mut self, method: &str, data: Value) -> Result<Value> {
         let err = "本地服务通信中断，请重新启动 VeyKite。";

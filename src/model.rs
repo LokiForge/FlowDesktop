@@ -5,6 +5,34 @@ use serde_json::{json, Value};
 use std::{collections::HashSet, io::Read, net::IpAddr, time::Duration};
 use url::Url;
 pub type Result<T> = std::result::Result<T, String>;
+#[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ConnectionMode {
+    #[default]
+    Off,
+    System,
+    Tun,
+}
+impl ConnectionMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::System => "系统代理",
+            Self::Tun => "TUN",
+            Self::Off => "关闭",
+        }
+    }
+    pub fn from_label(value: &str) -> Result<Self> {
+        match value {
+            "系统代理" => Ok(Self::System),
+            "TUN" => Ok(Self::Tun),
+            "关闭" => Ok(Self::Off),
+            _ => Err("未知的连接方式。".into()),
+        }
+    }
+    pub fn resume(self, windows: bool, current: bool) -> bool {
+        self == Self::System || (self == Self::Tun && !windows && current)
+    }
+}
 pub const MODES: [&str; 3] = ["绕过大陆", "全局", "直连"];
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
@@ -36,6 +64,7 @@ pub struct Page {
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Library {
+    pub connection_mode: ConnectionMode,
     pub entries: Vec<Feed>,
     pub manual_nodes: Vec<Manual>,
     pub pages: Vec<Page>,
@@ -50,6 +79,7 @@ impl Default for Library {
     fn default() -> Self {
         let test_url = "https://www.gstatic.com/generate_204".to_string();
         Self {
+            connection_mode: ConnectionMode::Off,
             entries: vec![],
             manual_nodes: vec![],
             pages: MODES
@@ -470,5 +500,40 @@ mod tests {
             decision: "proxy".into(),
         });
         assert!(l.check().is_err());
+    }
+}
+
+#[cfg(test)]
+mod connection_tests {
+    use super::*;
+    #[test]
+    fn existing_profiles_start_off_without_overriding_rules() {
+        let mut l: Library = serde_json::from_value(json!({"activePage":"直连"})).unwrap();
+        assert_eq!(l.connection_mode, ConnectionMode::Off);
+        for mode in [
+            ConnectionMode::System,
+            ConnectionMode::Tun,
+            ConnectionMode::Off,
+        ] {
+            assert_eq!(ConnectionMode::from_label(mode.label()).unwrap(), mode);
+            l.connection_mode = mode;
+            let copy: Library = serde_json::from_value(json!(&l)).unwrap();
+            assert_eq!(copy.connection_mode, mode);
+            assert_eq!(copy.active_page, "直连");
+        }
+        assert!(ConnectionMode::from_label("直连").is_err());
+    }
+    #[test]
+    fn off_never_reconnects_and_windows_never_prompts_at_startup() {
+        for windows in [true, false] {
+            for current in [true, false] {
+                assert!(!ConnectionMode::Off.resume(windows, current));
+                assert!(ConnectionMode::System.resume(windows, current));
+                assert_eq!(
+                    ConnectionMode::Tun.resume(windows, current),
+                    current && !windows
+                );
+            }
+        }
     }
 }

@@ -1,4 +1,4 @@
-// Shared controller for offline validation, latency tests, and the Windows TUN worker.
+// Shared controller for system proxy, offline validation, latency tests and Windows TUN.
 // Every instance owns its own directory, controller secret, process and provider IDs.
 use crate::model::*;
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
@@ -90,7 +90,6 @@ fn ordered(p: &Page) -> Vec<String> {
     );
     r
 }
-#[cfg(any(windows, test))]
 fn policy<'a>(p: &'a Page, host: &str, ip: Option<IpAddr>) -> &'a str {
     p.rules
         .iter()
@@ -127,19 +126,57 @@ pub struct Engine {
     ctrl: String,
     secret: String,
     tun: bool,
+    port: Option<u16>,
     current: Option<Stage>,
     #[cfg(windows)]
     _job: Option<std::os::windows::io::OwnedHandle>,
-    #[cfg_attr(not(any(windows, test)), allow(dead_code))]
     failures: std::sync::mpsc::Receiver<Value>,
     sender: std::sync::mpsc::SyncSender<Value>,
 }
 impl Engine {
     pub fn launch(tun: bool, plan: &Value) -> Result<(Self, Value)> {
         let (binary, rules) = bundled()?;
-        Self::spawn(tun, plan, &binary, &rules)
+        Self::spawn(
+            if tun {
+                ConnectionMode::Tun
+            } else {
+                ConnectionMode::Off
+            },
+            plan,
+            &binary,
+            &rules,
+        )
     }
-    fn spawn(tun: bool, plan: &Value, binary: &Path, rules: &Path) -> Result<(Self, Value)> {
+    pub fn system(plan: &Value) -> Result<(Self, Value)> {
+        let (binary, rules) = bundled()?;
+        Self::spawn(ConnectionMode::System, plan, &binary, &rules)
+    }
+    pub fn port(&self) -> Option<u16> {
+        self.port
+    }
+    fn verify_http(&self) -> Result<()> {
+        let Some(port) = self.port else { return Ok(()) };
+        let fail = "本机 HTTP 代理未就绪，未接管系统代理。";
+        let cfg = self.get("/configs")?;
+        if cfg["port"] != port || cfg["allow-lan"] != false || cfg["tun"]["enable"] != false {
+            return Err(fail.into());
+        }
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+        for _ in 0..20 {
+            if std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(100)).is_ok() {
+                return Ok(());
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        Err(fail.into())
+    }
+    fn spawn(
+        mode: ConnectionMode,
+        plan: &Value,
+        binary: &Path,
+        rules: &Path,
+    ) -> Result<(Self, Value)> {
+        let tun = mode == ConnectionMode::Tun;
         let expected = if cfg!(windows) {
             "c9fd94ddd922bbf0151d046f3b3db4f4be02da9f8bfc32cf288acde0cd507f27"
         } else {
@@ -185,6 +222,17 @@ impl Engine {
             rules.to_path_buf()
         };
         let listener = TcpListener::bind("127.0.0.1:0").map_err(|_| IO)?;
+        // Reserve a separate loopback port. Validation and TUN never open HTTP ingress.
+        let reservation = if mode == ConnectionMode::System {
+            Some(TcpListener::bind("127.0.0.1:0").map_err(|_| IO)?)
+        } else {
+            None
+        };
+        let port = reservation
+            .as_ref()
+            .map(|s| s.local_addr().map(|a| a.port()))
+            .transpose()
+            .map_err(|_| IO)?;
         let ctrl = listener.local_addr().map_err(|_| IO)?.to_string();
         let (sender, failures) = std::sync::mpsc::sync_channel(500);
         let mut e = Self {
@@ -200,6 +248,7 @@ impl Engine {
             ctrl,
             secret: format!("{}{}", Uuid::new_v4(), Uuid::new_v4()),
             tun,
+            port,
             current: None,
             #[cfg(windows)]
             _job: None,
@@ -233,6 +282,7 @@ impl Engine {
             cmd.env("TEMP", root).env("TMP", root);
         }
         drop(listener);
+        drop(reservation);
         let mut child = cmd.spawn().map_err(|_| "内核进程无法启动。")?;
         let pipe = child.stdout.take().unwrap();
         e.child = Some(child);
@@ -277,6 +327,7 @@ impl Engine {
             thread::sleep(Duration::from_millis(70));
         }
         let result = e.inspect(&stage, true)?;
+        e.verify_http()?;
         if tun {
             e.request(
                 Method::PATCH,
@@ -359,6 +410,10 @@ impl Engine {
         "dns":{"enable":self.tun,"ipv6":true,"enhanced-mode":"fake-ip","fake-ip-range":"198.18.0.1/16","fake-ip-filter":["+.local","+.lan","+.home.arpa","localhost","time.*.com"],"default-nameserver":["223.5.5.5","119.29.29.29"],"proxy-server-nameserver":servers,"nameserver":servers},
         "sniffer":{"enable":self.tun,"parse-pure-ip":true,"override-destination":false,"sniff":{"TLS":{"ports":[443,8443]},"HTTP":{"ports":[80,8080]},"QUIC":{"ports":[443,8443]}}}
         });
+        if let Some(port) = self.port {
+            config["port"] = port.into();
+            config["bind-address"] = "127.0.0.1".into();
+        }
         if cfg!(windows) {
             config["tun"]["device"] = "VeyKite".into()
         }
@@ -505,7 +560,6 @@ impl Engine {
         }
         Err("VeyKite 虚拟网卡未就绪，请先断开其他 TUN 或 VPN。".into())
     }
-    #[cfg(any(windows, test))]
     pub fn reload(&mut self, plan: &Value) -> Result<Value> {
         let stage = self.stage(plan, false)?;
         let started = chrono::Utc::now();
@@ -516,6 +570,7 @@ impl Engine {
             10,
         )?;
         let result = self.inspect(&stage, false)?;
+        self.verify_http()?;
         if self.tun {
             self.check_tun()?
         }
@@ -564,7 +619,6 @@ impl Engine {
         }
         Ok(result)
     }
-    #[cfg(any(windows, test))]
     pub fn sample(&self) -> Result<Value> {
         #[cfg(windows)]
         if self.tun && !crate::windows::adapter_up() {
@@ -649,11 +703,59 @@ fn direct_failure(line: &str) -> Option<Value> {
 mod tests {
     use super::*;
     #[test]
+    fn system_listener_routes_local_http_and_survives_reload() {
+        use std::io::Write;
+        let p = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut plan = json!({"selection":"Loop","sources":[B64.encode(br#"{"proxies":[{"name":"Loop","type":"direct"}]}"#)],"page":{"name":"全局","mode":"全局","rules":[]}});
+        let (mut e, _) = Engine::spawn(
+            ConnectionMode::System,
+            &plan,
+            &p.join(".vendor/mihomo"),
+            &p.join("Resources/rules"),
+        )
+        .unwrap();
+        let port = e.port().unwrap();
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = server.local_addr().unwrap();
+        thread::spawn(move || {
+            for conn in server.incoming().take(2) {
+                let mut conn = conn.unwrap();
+                let mut bytes = [0; 4096];
+                let _ = conn.read(&mut bytes);
+                let _ = conn.write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nkite",
+                );
+            }
+        });
+        for i in 0..2 {
+            if i == 1 {
+                plan["page"]["mode"] = "直连".into();
+                e.reload(&plan).unwrap();
+            }
+            let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+            c.set_read_timeout(Some(Duration::from_secs(4))).unwrap();
+            write!(
+                c,
+                "GET http://{addr}/test HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"
+            )
+            .unwrap();
+            let mut body = String::new();
+            c.read_to_string(&mut body).unwrap();
+            assert!(
+                body.starts_with("HTTP/1.1 200") && body.ends_with("kite"),
+                "{body}"
+            );
+            assert_eq!(e.get("/configs").unwrap()["tun"]["enable"], false);
+        }
+        drop(e);
+        assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_err());
+    }
+    #[test]
     fn offline_controller_and_failed_probes() {
         let p = Path::new(env!("CARGO_MANIFEST_DIR"));
         let mut plan = json!({"selection":"Loop","sources":[B64.encode(br#"{"proxies":[{"name":"Loop","type":"direct"}]}"#)],"page":{"name":"绕过大陆","mode":"绕过大陆","rules":[]}});
         let (mut core, r) = Engine::spawn(
-            false,
+            ConnectionMode::Off,
             &plan,
             &p.join(".vendor/mihomo"),
             &p.join("Resources/rules"),

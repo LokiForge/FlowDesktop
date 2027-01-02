@@ -11,6 +11,7 @@ let package = Package(
         .executableTarget(name: "VeyKiteHost", dependencies: ["FlowKit"], path: "Sources/Flow"),
         .executableTarget(name: "FlowImport", dependencies: ["FlowKit"]),
         .executableTarget(name: "FlowService", dependencies: ["FlowKit"]),
+        .testTarget(name: "VeyKiteHostTests", dependencies: ["VeyKiteHost"]),
         .testTarget(name: "FlowKitTests", dependencies: ["FlowKit", "FlowControl"])
     ]
 )

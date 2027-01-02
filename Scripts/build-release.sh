@@ -11,6 +11,7 @@ bash Scripts/fetch-core.sh
 cargo test --release --locked
 FLOW_BENCH=1 swift test
 bash Scripts/package-macos.sh
+python3 Scripts/check-proxy.py
 bash Scripts/build-windows.sh
 (cd dist && shasum -a 256 VeyKite-macOS-arm64.dmg VeyKite-Windows-x64.zip)
 printf 'VeyKite v%s · dist/\n' "$version"

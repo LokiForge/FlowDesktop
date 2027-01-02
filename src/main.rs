@@ -1,9 +1,12 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 mod agent;
 mod app;
+#[path = "host.rs"]
+mod bridge;
 mod engine;
 #[cfg(target_os = "macos")]
-mod host;
+use bridge as host;
+mod system;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
@@ -11,10 +14,11 @@ use windows as host;
 mod model;
 mod update;
 use app::{Action, View};
+use model::ConnectionMode;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::{cell::RefCell, fs, path::PathBuf, rc::Rc, sync::mpsc, thread, time::Duration};
 use tray_icon::{
-    menu::{Menu, MenuEvent, MenuItem},
+    menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem},
     TrayIconBuilder,
 };
 slint::include_modules!();
@@ -86,6 +90,7 @@ fn rows(w: &VeyKiteWindow, v: &View) {
         }
         2 => {
             if let Ok(p) = l.page(&w.get_viewed()) {
+                w.set_fallback(p.mode.clone().into());
                 for r in &p.rules {
                     let mut e = row(&r.value, &r.value);
                     e.tag = if r.decision == "proxy" {
@@ -111,12 +116,7 @@ fn rows(w: &VeyKiteWindow, v: &View) {
                 let mut e = row(&log.target, &log.text);
                 e.warn = log.level == "error";
                 e.tag = log.time.clone().into();
-                e.subtitle = if log.detail.is_empty() {
-                    log.level.as_str()
-                } else {
-                    &log.detail
-                }
-                .into();
+                e.subtitle = log.detail.clone().into();
                 items.push(e)
             }
         }
@@ -137,28 +137,40 @@ fn rows(w: &VeyKiteWindow, v: &View) {
         }
         .into(),
     );
-    w.set_rows(list(items));
+    if w.get_tab() == 2 {
+        let (proxy, direct) = items.into_iter().partition(|r| r.tag == "代理");
+        w.set_proxy_rows(list(proxy));
+        w.set_direct_rows(list(direct));
+    } else {
+        w.set_rows(list(items));
+    }
 }
 fn status(v: &View) -> &'static str {
-    if v.online {
-        "TUN 已连接"
-    } else if v.l.nodes.is_empty() {
-        "等待节点"
-    } else if cfg!(windows) {
-        "TUN 已断开"
-    } else if v.sys["installed"] != true {
-        "TUN 待授权"
-    } else if v.sys["current"] != true {
-        "TUN 待更新"
-    } else {
-        "TUN 已断开"
+    match v.mode {
+        ConnectionMode::System => "系统代理已启用",
+        ConnectionMode::Tun => "TUN 已连接",
+        ConnectionMode::Off if v.l.nodes.is_empty() => "等待节点",
+        ConnectionMode::Off => "已关闭",
     }
+}
+fn speed(w: &VeyKiteWindow, v: &View) {
+    let (down, up) = v.speed.split_once(" / ").unwrap_or(("0 B/s", "0 B/s"));
+    w.set_down(down.into());
+    w.set_up(up.into())
 }
 fn render(w: &VeyKiteWindow, v: &View) {
     let l = &v.l;
     w.set_message(v.msg.clone().into());
     w.set_failed(v.failed);
-    w.set_online(v.online);
+    w.set_online(v.mode != ConnectionMode::Off);
+    w.set_connection(v.mode.label().into());
+    w.set_node_count(l.nodes.len() as i32);
+    w.set_link_host(
+        url::Url::parse(&l.test_url)
+            .ok()
+            .and_then(|u| u.host_str().map(SharedString::from))
+            .unwrap_or_else(|| "测试链接".into()),
+    );
     w.set_status(status(v).into());
     w.set_selected(
         if l.selection.is_empty() {
@@ -169,20 +181,20 @@ fn render(w: &VeyKiteWindow, v: &View) {
         .into(),
     );
     w.set_active(l.active_page.clone().into());
-    w.set_speed(
-        if v.speed.is_empty() {
-            "0 B/s / 0 B/s"
-        } else {
-            &v.speed
-        }
-        .into(),
-    );
+    speed(w, v);
     w.set_interval(
         app::HOURS
             .iter()
             .position(|h| *h == l.hours)
             .unwrap_or_default() as i32,
     );
+    w.set_tabs(list(
+        l.pages
+            .iter()
+            .take(4)
+            .map(|p| SharedString::from(&p.name))
+            .collect(),
+    ));
     w.set_schemes(list(
         l.pages
             .iter()
@@ -243,8 +255,9 @@ fn dialog(w: &VeyKiteWindow, v: &View, kind: &str, id: &str) {
             w.set_first(id.into());
             "重命名方案"
         }
-        "install" => "授权安装或更新 TUN 服务并连接？",
-        "uninstall" => "断开并卸载 TUN 服务？",
+        "install" => "授权安装或更新 TUN 服务？",
+        "install-tun" => "授权安装或更新 TUN 服务并连接？",
+        "uninstall" => "卸载 TUN 服务？",
         "drop" => "删除这个分流方案？",
         "clear" => "清空全部本地日志？",
         "remove1" => "移除此订阅及其节点？",
@@ -337,14 +350,15 @@ fn dispatch(
         }
         .into()
     }
-    if key == "connect" && !w.get_online() {
+    if key == "mode" && id != "关闭" {
         if state.borrow().l.nodes.is_empty() {
             w.set_tab(1);
             rows(w, &state.borrow());
             return;
         }
-        if !w.get_current() {
-            key = "open-install".into()
+        if id == "TUN" && !w.get_current() {
+            id.clear();
+            key = "open-install-tun".into()
         }
     }
     if let Some(kind) = key.strip_prefix("open-") {
@@ -376,7 +390,7 @@ fn dispatch(
     w.set_message(
         match key.as_str() {
             "test" => "正在测试延迟…",
-            "connect" => "正在切换 TUN 状态…",
+            "mode" => "正在切换连接方式…",
             "refresh" => "正在更新订阅…",
             _ => "正在处理…",
         }
@@ -394,13 +408,39 @@ fn dispatch(
         w.get_viewed().into(),
     ));
 }
-fn tray(
-    window: &VeyKiteWindow,
-) -> std::result::Result<tray_icon::TrayIcon, Box<dyn std::error::Error>> {
+struct Tray {
+    _icon: tray_icon::TrayIcon,
+    modes: Vec<(ConnectionMode, CheckMenuItem)>,
+}
+impl Tray {
+    fn select(&self, mode: ConnectionMode) {
+        for (key, item) in &self.modes {
+            item.set_checked(*key == mode)
+        }
+    }
+}
+fn tray(window: &VeyKiteWindow) -> std::result::Result<Tray, Box<dyn std::error::Error>> {
     let menu = Menu::new();
+    menu.append(&MenuItem::with_id("show", "打开 VeyKite", true, None))?;
+    menu.append(&PredefinedMenuItem::separator())?;
+    let mut modes = Vec::new();
+    for mode in [
+        ConnectionMode::System,
+        ConnectionMode::Tun,
+        ConnectionMode::Off,
+    ] {
+        let item = CheckMenuItem::with_id(
+            mode.label(),
+            mode.label(),
+            true,
+            mode == ConnectionMode::Off,
+            None,
+        );
+        menu.append(&item)?;
+        modes.push((mode, item))
+    }
+    menu.append(&PredefinedMenuItem::separator())?;
     for (id, title) in [
-        ("show", "打开 VeyKite"),
-        ("connect", "连接 / 断开 TUN"),
         ("refresh", "更新全部订阅"),
         ("settings", "设置与更新"),
         ("quit", "退出 VeyKite"),
@@ -412,17 +452,21 @@ fn tray(
         .to_rgba8()
         .ok_or("无法读取 VeyKite 图标。")?;
     let icon = tray_icon::Icon::from_rgba(kite.as_bytes().to_vec(), kite.width(), kite.height())?;
-    Ok(TrayIconBuilder::new()
+    let icon = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
         .with_tooltip("VeyKite")
         .with_icon(icon)
-        .build()?)
+        .build()?;
+    Ok(Tray { _icon: icon, modes })
 }
 fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().collect();
     #[cfg(windows)]
     if args.get(1).is_some_and(|s| s == "--tunnel") {
         return windows::helper(&args).map_err(Into::into);
+    }
+    if args.len() == 2 && args[1] == "--system-worker" {
+        return system::worker().map_err(Into::into);
     }
     if args.get(1).is_some_and(|s| s == "--check-offline") {
         engine::check_bundle()?;
@@ -434,6 +478,11 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
         println!("{} {} {}", r.0, update::FILE, r.1);
         return Ok(());
     }
+    slint::BackendSelector::new()
+        .with_winit_window_attributes_hook(|attrs| {
+            attrs.with_theme(Some(slint::winit_030::winit::window::Theme::Dark))
+        })
+        .select()?;
     let w = VeyKiteWindow::new()?;
     w.set_version(update::CURRENT.into());
     w.set_session_tun(cfg!(windows));
@@ -489,7 +538,7 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
     if !(args.iter().any(|a| a == "--login") && w.get_current()) {
         w.show()?
     }
-    let _tray = tray(&w)?;
+    let tray = tray(&w)?;
     let timer = slint::Timer::default();
     let weak = w.as_weak();
     timer.start(
@@ -515,12 +564,15 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 }
                 // A throughput sample must not reset scrolling, search or open menus.
                 let changed = v.completed
-                    || v.online != state.borrow().online
+                    || v.mode != state.borrow().mode
                     || v.msg != state.borrow().msg
                     || v.l.nodes != state.borrow().l.nodes
                     || v.l.pages != state.borrow().l.pages
                     || v.l.active_page != state.borrow().l.active_page
                     || v.l.selection != state.borrow().l.selection;
+                if v.mode != state.borrow().mode || v.completed {
+                    tray.select(v.mode);
+                }
                 *state.borrow_mut() = v;
                 if !w.get_busy() {
                     let latest = state.borrow();
@@ -528,7 +580,7 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
                         render(&w, &latest)
                     } else {
                         if !latest.speed.is_empty() {
-                            w.set_speed(latest.speed.clone().into());
+                            speed(&w, &latest);
                         }
                         if logs_changed && w.get_tab() == 3 {
                             rows(&w, &latest)
@@ -538,7 +590,21 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
             }
             while let Ok(ev) = MenuEvent::receiver().try_recv() {
                 let key = ev.id.0;
-                if key == "show" || key == "settings" || key == "connect" {
+                if let Ok(mode) = ConnectionMode::from_label(&key) {
+                    tray.select(state.borrow().mode);
+                    if w.get_dialog().is_empty() && !w.get_busy() {
+                        if mode != ConnectionMode::Off
+                            && (state.borrow().l.nodes.is_empty()
+                                || (mode == ConnectionMode::Tun && !w.get_current()))
+                        {
+                            let _ = w.show();
+                            w.window().set_minimized(false);
+                        }
+                        w.invoke_act("mode".into(), key.into());
+                    }
+                    continue;
+                }
+                if key == "show" || key == "settings" {
                     let _ = w.show();
                     w.window().set_minimized(false);
                     if key == "settings" {
@@ -579,7 +645,7 @@ fn main() {
 fn preview(w: VeyKiteWindow, dest: &str) -> std::result::Result<(), Box<dyn std::error::Error>> {
     assert_eq!(w.get_kite().to_rgba8().unwrap().width(), 128);
     let mut v = View {
-        online: true,
+        mode: ConnectionMode::System,
         sys: serde_json::json!({"current":true,"installed":true}),
         speed: "3.8 MB/s / 81 KB/s".into(),
         msg: "已选择节点".into(),
@@ -599,6 +665,35 @@ fn preview(w: VeyKiteWindow, dest: &str) -> std::result::Result<(), Box<dyn std:
         v.delays.insert(n.into(), d);
     }
     v.l.selection = v.l.nodes[0].clone();
+    v.l.entries.push(model::Feed {
+        name: "示例订阅".into(),
+        count: 8,
+        updated: 1800000000,
+        ..Default::default()
+    });
+    v.logs = Some(vec![
+        agent::Log {
+            level: "info".into(),
+            text: "www.example.org".into(),
+            target: "www.example.org".into(),
+            detail: "Browser  ·  香港 · 01   MATCH".into(),
+            time: "12:04:28".into(),
+        },
+        agent::Log {
+            level: "error".into(),
+            text: "直连失败  example.net:443  连接超时".into(),
+            target: "example.net".into(),
+            detail: "Browser  ·  DIRECT".into(),
+            time: "12:04:21".into(),
+        },
+        agent::Log {
+            level: "info".into(),
+            text: "系统代理已启用".into(),
+            time: "12:03:09".into(),
+            ..Default::default()
+        },
+    ]);
+    v.l.test_urls.push("https://example.org/".into());
     for (s, d) in [
         ("photos.example.org", "proxy"),
         ("192.168.0.0/16", "direct"),
@@ -616,7 +711,14 @@ fn preview(w: VeyKiteWindow, dest: &str) -> std::result::Result<(), Box<dyn std:
     fs::create_dir_all(&dir)?;
     slint::Timer::single_shot(Duration::from_millis(650), move || {
         let w = weak.unwrap();
-        for (tab, name) in [(0, "nodes"), (2, "rules"), (5, "settings")] {
+        for (tab, name) in [
+            (0, "nodes"),
+            (1, "feeds"),
+            (2, "rules"),
+            (3, "logs"),
+            (4, "links"),
+            (5, "settings"),
+        ] {
             w.set_tab(tab);
             render(&w, &v);
             let img = w.window().take_snapshot().unwrap();

@@ -15,7 +15,7 @@ pub const HOURS: [i64; 5] = [0, 1, 6, 12, 24];
 #[derive(Default, Clone)]
 pub struct View {
     pub l: Library,
-    pub online: bool,
+    pub mode: ConnectionMode,
     pub sys: Value,
     pub delays: HashMap<String, i32>,
     pub logs: Option<Vec<Log>>,
@@ -38,6 +38,7 @@ pub struct App {
     agent: Agent,
     l: Library,
     view: View,
+    system: Option<crate::bridge::Host>,
     paused: bool,
     retry: i64,
     refresh_after: i64,
@@ -50,14 +51,21 @@ impl App {
         if key == "validate" {
             return crate::engine::Engine::launch(false, &v).map(|(_, result)| result);
         }
-        if key == "test" && !self.view.online {
+        if key == "test" && self.view.mode == ConnectionMode::Off {
             let (core, _) = crate::engine::Engine::launch(false, &v["plan"])?;
             return core.test(v["url"].as_str().ok_or("测试链接无效")?);
         }
-        if key == "test" {
-            return self.host.call(key, json!({"url":v["url"]}));
+        let data = if key == "test" {
+            json!({"url":v["url"]})
+        } else {
+            v
+        };
+        if matches!(key, "start" | "select" | "sample" | "test") {
+            if let Some(worker) = &mut self.system {
+                return worker.call(key, data);
+            }
         }
-        self.host.call(key, v)
+        self.host.call(key, data)
     }
     fn sync(&mut self) -> Result<()> {
         self.view.sys = self.call("system", Value::Null)?;
@@ -85,13 +93,18 @@ impl App {
                 msg: "就绪".into(),
                 ..Default::default()
             },
-            paused: cfg!(windows),
+            system: None,
+            paused: false,
             retry: 0,
             refresh_after: 0,
             misses: 0,
             prev: None,
             log_version: 0,
         };
+        if let Err(e) = app.host.call("proxy-off", Value::Null) {
+            app.paused = true;
+            app.message(Err(e));
+        }
         app.sync()?;
         app.config();
         app.publish(true);
@@ -100,7 +113,7 @@ impl App {
     fn publish(&mut self, running: bool) {
         if let Err(e) = self
             .agent
-            .publish(&self.l, self.view.online, running, &self.view.delays)
+            .publish(&self.l, self.view.mode, running, &self.view.delays)
         {
             self.view.msg = e;
             self.view.failed = true
@@ -133,11 +146,82 @@ impl App {
         self.agent.event(&self.view.msg, self.view.failed);
     }
     fn stop(&mut self) -> Result<()> {
-        self.call("stop", Value::Null)?;
-        self.view.online = false;
+        if let Some(mut worker) = self.system.take() {
+            if let Err(e) = worker.call("stop", Value::Null) {
+                if worker.alive() {
+                    // Don't strand a system proxy on a dead port if the OS refused restoration.
+                    self.system = Some(worker);
+                    return Err(e);
+                }
+                self.view.mode = ConnectionMode::Off;
+                self.host.call("proxy-off", Value::Null)?;
+            }
+            drop(worker);
+        } else if self.view.mode == ConnectionMode::Tun {
+            self.host.call("stop", Value::Null)?;
+        } else {
+            self.host.call("proxy-off", Value::Null)?;
+        }
+        self.view.mode = ConnectionMode::Off;
         self.prev = None;
+        self.misses = 0;
         self.view.speed.clear();
         Ok(())
+    }
+
+    fn start(&mut self, mode: ConnectionMode, library: &mut Library) -> Result<()> {
+        if library.nodes.is_empty() {
+            return Err("请先添加节点，或在订阅页更新订阅。".into());
+        }
+        let plan = library.plan()?;
+        match mode {
+            ConnectionMode::Off => return Err("请选择连接方式。".into()),
+            ConnectionMode::System => self.system = Some(crate::bridge::Host::system_worker()?),
+            ConnectionMode::Tun => {
+                if self.view.sys["current"] != true {
+                    return Err("请先安装或更新 TUN 服务。".into());
+                }
+            }
+        }
+        self.view.mode = mode;
+        let res = self.call("start", plan).and_then(|v| library.accept(&v));
+        if let Err(e) = res {
+            self.stop()?;
+            return Err(e);
+        }
+        self.misses = 0;
+        Ok(())
+    }
+
+    fn change_mode(&mut self, mode: ConnectionMode) -> Result<String> {
+        if mode == self.view.mode && mode != ConnectionMode::Off {
+            return Ok(format!("{} 已连接", mode.label()));
+        }
+        if mode != ConnectionMode::Off && self.l.nodes.is_empty() {
+            return Err("请先添加节点或更新订阅。".into());
+        }
+        self.paused = true;
+        self.stop()?;
+        if self.l.connection_mode != ConnectionMode::Off {
+            let mut disabled = self.l.clone();
+            disabled.connection_mode = ConnectionMode::Off;
+            self.host.call("save", json!(&disabled))?;
+            self.l = disabled;
+        }
+        self.sync()?;
+        if mode == ConnectionMode::Off {
+            return Ok("已关闭代理和 TUN".into());
+        }
+        let mut next = self.l.clone();
+        self.start(mode, &mut next)?;
+        next.connection_mode = mode;
+        if let Err(e) = self.host.call("save", json!(&next)) {
+            self.stop()?;
+            return Err(e);
+        }
+        self.l = next;
+        self.paused = false;
+        Ok(format!("{} 已连接", mode.label()))
     }
     fn validate(&mut self, l: &mut Library) -> Result<()> {
         let plan = l.plan()?;
@@ -204,14 +288,16 @@ impl App {
         if sources {
             self.validate(&mut next)?
         }
-        let reload = self.view.online
+        let reload = self.view.mode != ConnectionMode::Off
             && (sources || self.l.page(&self.l.active_page)? != next.page(&next.active_page)?);
-        let select = self.view.online && !reload && self.l.selection != next.selection;
-        let was_online = self.view.online;
+        let select =
+            self.view.mode != ConnectionMode::Off && !reload && self.l.selection != next.selection;
+        let original_mode = self.view.mode;
         let result = (|| -> Result<()> {
             if reload {
                 if next.nodes.is_empty() {
-                    self.stop()?
+                    self.stop()?;
+                    next.connection_mode = ConnectionMode::Off;
                 } else {
                     let response = self.call("start", next.plan()?)?;
                     next.accept(&response)?
@@ -223,14 +309,18 @@ impl App {
             Ok(())
         })();
         if let Err(error) = result {
-            if was_online && (reload || select) {
-                let old = self.l.plan()?;
-                if self.call("start", old).is_err() {
-                    let _ = self.stop();
-                    self.view.online = false;
+            if original_mode != ConnectionMode::Off && (reload || select) {
+                let mut old = self.l.clone();
+                let rollback = if self.view.mode == ConnectionMode::Off {
+                    self.start(original_mode, &mut old)
+                } else {
+                    self.call("start", old.plan()?).and_then(|v| old.accept(&v))
+                };
+                if rollback.is_err() {
+                    self.paused = true;
+                    self.stop()?;
                     return Err("无法恢复原配置，已停止内核。".into());
                 }
-                self.view.online = true;
             }
             return Err(error);
         }
@@ -306,49 +396,26 @@ impl App {
                 self.sync()?;
                 return Ok("已更新登录设置".into());
             }
-            "install" | "uninstall" => {
-                self.paused = true;
-                if self.view.online {
-                    self.stop()?
+            "install" | "uninstall" | "install-tun" => {
+                let install = op != "uninstall";
+                if self.view.mode == ConnectionMode::Tun {
+                    self.change_mode(ConnectionMode::Off)?;
                 }
-                let install = op == "install";
-                let change = self.call("install", json!(install));
+                let change = self.host.call("install", json!(install));
                 self.sync()?;
                 change?;
                 if !install {
-                    if self.view.sys["login"] == true {
-                        self.call("login", json!(false))?;
-                        self.sync()?
-                    }
-                    return Ok("已卸载后台服务".into());
+                    return Ok("已卸载 TUN 服务。".into());
                 }
                 if self.view.sys["current"] != true {
                     return Err("服务尚未就绪，请稍后重试。".into());
                 }
-                self.paused = cfg!(windows);
-                return Ok("后台服务已安装".into());
+                if op == "install-tun" {
+                    return self.change_mode(ConnectionMode::Tun);
+                }
+                return Ok("TUN 服务已安装。".into());
             }
-            "connect" => {
-                if self.view.online {
-                    self.paused = true;
-                    self.stop()?;
-                    return Ok("TUN 已断开".into());
-                }
-                if next.nodes.is_empty() {
-                    return Err("请先添加节点，或在订阅页更新订阅。".into());
-                }
-                self.paused = cfg!(windows);
-                self.retry = Utc::now().timestamp() + 15;
-                let response = self.call("start", next.plan()?)?;
-                if let Err(e) = next.accept(&response) {
-                    let _ = self.stop();
-                    return Err(e);
-                }
-                self.view.online = true;
-                self.misses = 0;
-                self.l = next;
-                return Ok("TUN 已连接".into());
-            }
+            "mode" => return self.change_mode(ConnectionMode::from_label(&id)?),
             "select" => {
                 if !next.nodes.contains(&id) {
                     return Err(missing.into());
@@ -515,7 +582,7 @@ impl App {
                 }
                 msg = if next.active_page != page {
                     "已保存，启用后生效"
-                } else if self.view.online {
+                } else if self.view.mode != ConnectionMode::Off {
                     "已应用分流规则"
                 } else {
                     "已保存，连接时生效"
@@ -570,7 +637,7 @@ impl App {
     fn tick(&mut self) {
         self.config();
         let now = Utc::now().timestamp();
-        if self.view.online {
+        if self.view.mode != ConnectionMode::Off {
             match self.call("sample", Value::Null) {
                 Ok(s) => {
                     self.misses = 0;
@@ -590,34 +657,47 @@ impl App {
                 Err(_) => {
                     self.misses += 1;
                     if self.misses >= 3 {
-                        let _ = self.stop();
-                        self.view.online = false;
-                        self.retry = now + 15;
-                        self.message(Err(if cfg!(windows) {
-                            "TUN 连接中断，请重新连接。"
+                        let mode = self.view.mode;
+                        if mode == ConnectionMode::System {
+                            let result = self.change_mode(ConnectionMode::Off);
+                            self.message(Err(result
+                                .err()
+                                .unwrap_or("本地代理中断或系统设置已更改，已停止接管。".into())));
                         } else {
-                            "TUN 连接中断，稍后重试。"
+                            let _ = self.stop();
+                            self.view.mode = ConnectionMode::Off;
+                            self.retry = now + 15;
+                            self.message(Err(if cfg!(windows) {
+                                "TUN 连接中断，请重新连接。"
+                            } else {
+                                "TUN 连接中断，稍后重试。"
+                            }
+                            .into()));
                         }
-                        .into()));
                         self.publish(true);
                     }
                 }
             }
         } else if !self.paused
-            && self.view.sys["current"] == true
             && !self.l.nodes.is_empty()
             && now >= self.retry
+            && self
+                .l
+                .connection_mode
+                .resume(cfg!(windows), self.view.sys["current"] == true)
         {
-            let r = self.exec(Action(
-                "connect".into(),
-                String::new(),
-                String::new(),
-                String::new(),
-                String::new(),
-                String::new(),
-            ));
+            let mode = self.l.connection_mode;
+            self.retry = now + 15;
+            let mut next = self.l.clone();
+            let r = self.start(mode, &mut next).map(|_| {
+                self.l = next;
+                format!("{} 已连接", mode.label())
+            });
+            if r.is_err() && mode == ConnectionMode::System {
+                self.paused = true;
+            }
             self.message(r);
-            self.publish(true);
+            self.publish(true)
         }
         if now >= self.refresh_after && self.l.entries.iter().any(|e| due(e, self.l.hours, now)) {
             let r = self.refresh("", true);
@@ -628,6 +708,7 @@ impl App {
     fn send(&mut self, tx: &mpsc::Sender<View>) -> bool {
         let mut v = self.view.clone();
         v.l = Library {
+            connection_mode: self.l.connection_mode,
             entries: self
                 .l
                 .entries
@@ -691,7 +772,7 @@ impl App {
                 break;
             }
         }
-        if self.view.online {
+        if self.view.mode != ConnectionMode::Off {
             let _ = self.stop();
         }
         self.publish(false)

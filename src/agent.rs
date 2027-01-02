@@ -155,7 +155,7 @@ impl Agent {
     pub fn publish(
         &mut self,
         l: &Library,
-        online: bool,
+        mode: ConnectionMode,
         running: bool,
         delays: &std::collections::HashMap<String, i32>,
     ) -> Result<()> {
@@ -177,7 +177,7 @@ impl Agent {
             &self.dir.join("nodes.json"),
             json!(nodes).to_string().as_bytes(),
         )?;
-        let status = json!({"timestamp":Utc::now(),"connected":online,"running":running,"activePage":l.active_page,"selectedNode":l.selection,"appliedSHA256":self.accepted,"error":self.problem});
+        let status = json!({"timestamp":Utc::now(),"connected":mode!=ConnectionMode::Off,"connectionMode":mode,"running":running,"activePage":l.active_page,"selectedNode":l.selection,"appliedSHA256":self.accepted,"error":self.problem});
         write(&self.dir.join("status.json"), status.to_string().as_bytes())
     }
     fn store(&mut self, i: usize) {
@@ -307,7 +307,8 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let mut a = Agent::open(root.path().to_owned()).unwrap();
         let l = Library::default();
-        a.publish(&l, false, true, &Default::default()).unwrap();
+        a.publish(&l, ConnectionMode::Off, true, &Default::default())
+            .unwrap();
         let path = root.path().join("config.json");
         let bytes = fs::read(&path).unwrap();
         let status: Value =
@@ -315,7 +316,8 @@ mod tests {
         assert_eq!(status["appliedSHA256"], hash(&bytes));
         fs::write(&path, "bad").unwrap();
         assert!(a.pending(&l).is_err());
-        a.publish(&l, false, true, &Default::default()).unwrap();
+        a.publish(&l, ConnectionMode::Off, true, &Default::default())
+            .unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"bad");
     }
     #[test]

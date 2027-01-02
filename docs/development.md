@@ -22,12 +22,12 @@ bash Scripts/build-release.sh
 | 校验打包内核与超时处理 | `dist/VeyKite.app/Contents/MacOS/VeyKite --check-offline` |
 | 手动查询公开 Release 元数据 | `dist/VeyKite.app/Contents/MacOS/VeyKite --check-update` |
 
-预览和离线测试使用模拟节点，不启用 TUN。测试不包括 Windows UAC、真实网络接管、DNS、睡眠恢复和登录项。Windows 程序也支持 `--check-offline`，可以用 PowerShell 的 Start-Process -Wait -PassThru 核对 ExitCode。0 表示通过。
+预览和离线测试使用模拟节点，不启用 TUN。[代理测试](../Scripts/check-proxy.py) 使用真实本机内核和模拟系统设置，覆盖手动关闭和主进程退出时的恢复。测试不包括真实系统代理写入、Windows UAC、真实网络接管、DNS、睡眠恢复和登录项。Windows 程序也支持 `--check-offline`，可以用 PowerShell 的 Start-Process -Wait -PassThru 核对 ExitCode。0 表示通过。
 
 ## 代码入口
 
 - [app.rs](../src/app.rs) 和 [model.rs](../src/model.rs) 处理节点、订阅、测速、规则编辑、切换与失败回滚。[agent.rs](../src/agent.rs) 管理日志和配置文件。
-- [engine.rs](../src/engine.rs) 用于双端离线内核与 Windows TUN。[windows.rs](../src/windows.rs) 对接 DPAPI、账户启动项、Windows 提权进程、命名管道和虚拟网卡。
+- [engine.rs](../src/engine.rs) 用于双端离线内核、系统代理与 Windows TUN。[system.rs](../src/system.rs) 在父进程通信结束时恢复系统设置。平台设置分别由 [SystemProxy.swift](../Sources/Flow/SystemProxy.swift) 和 [proxy.rs](../src/windows/proxy.rs) 管理。[windows.rs](../src/windows.rs) 对接 DPAPI、账户启动项、Windows 提权进程、命名管道和虚拟网卡。
 - Mac 使用 [VeyKiteHost](../Sources/Flow/main.swift) 对接旧版数据、登录项、安装和权限。[FlowService](../Sources/FlowService/main.swift) 通过 Unix 套接字处理特权 TUN 操作，保留原有 Swift 内核控制和进程识别。
 - [update.rs](../src/update.rs) 按正式版本号与平台附件检查更新。公开 API 受限时使用 GitHub 的最新发布页和附件列表。
 
@@ -41,4 +41,4 @@ bash Scripts/build-release.sh
 
 同步 Cargo.toml、Cargo.lock、Resources/Info.plist 和 Windows/app.manifest 中的版本。打包过程会检查 DMG 的签名、架构、布局和内容，以及 ZIP 的 PE 架构、动态依赖和规则文件。使用 [Actions 示例](build.yml.example)时，将其放在 .github/workflows/build.yml。工作流仅上传构建产物。
 
-构建脚本在终端输出两个安装包的 SHA-256。为已测试的提交创建形如 v1.4.1 的标签，在 GitHub Release 草稿中只上传 `VeyKite-macOS-arm64.dmg` 和 `VeyKite-Windows-x64.zip`，核对 GitHub 的附件摘要后再发布。不要提交个人数据或真实日志。
+构建脚本在终端输出两个安装包的 SHA-256。为已测试的提交创建形如 v1.5.0 的标签，在 GitHub Release 草稿中只上传 `VeyKite-macOS-arm64.dmg` 和 `VeyKite-Windows-x64.zip`，核对 GitHub 的附件摘要后再发布。不要提交个人数据或真实日志。

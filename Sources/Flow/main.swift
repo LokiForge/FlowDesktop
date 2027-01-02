@@ -9,6 +9,7 @@ let resources = Bundle.main.executableURL!.deletingLastPathComponent()
     .deletingLastPathComponent().appending(path: "Resources/Service")
 // Keep the Flow 1.4 data file across the product rename.
 let saved = Library.folder.appending(path: "Flow-v2.json")
+let systemProxy = SystemProxy()
 var connected = false
 let invalid = FlowError("无法处理本地请求。")
 func object<T: Encodable>(_ value: T) throws -> Any {
@@ -41,6 +42,11 @@ func plan(_ value: Any?) throws -> Profile {
 func handle(_ input: Object) throws -> Any {
     let data = input["data"]
     switch input["method"] as? String {
+    case "proxy-on":
+        guard let port = data as? Int else { throw invalid }
+        try systemProxy.start(port)
+    case "proxy-off": try systemProxy.restore()
+    case "proxy-check": return systemProxy.active(data as? Int ?? 0)
     case "system":
         let proxy = CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? Object ?? [:]
         let active = ["HTTPEnable","HTTPSEnable","SOCKSEnable","ProxyAutoConfigEnable","ProxyAutoDiscoveryEnable"]
@@ -109,3 +115,4 @@ while let line = readLine() {
     }
 }
 if connected { _ = try? Command.stop.call() }
+systemProxy.close()

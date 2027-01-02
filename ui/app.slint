@@ -1,49 +1,130 @@
 import { LineEdit, ListView, ComboBox, CheckBox, Palette } from "std-widgets.slint";
 export struct Entry { id:string, title:string, subtitle:string, tag:string, active:bool, local:bool, warn:bool }
 global Theme {
-    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
-    out property <color> bg: dark ? #171a20 : #f3f5f8;
-    out property <color> card: dark ? #22262e : #fff;
-    out property <color> ink: dark ? #edf2f8 : #182338;
-    out property <color> muted: dark ? #a3adbd : #56667a;
-    out property <color> line: dark ? #343943 : #e1e6ed;
-    out property <color> accent: dark ? #77b6ff : #1461c3;
-    out property <color> hint: dark ? #233b57 : #e9f2ff;
-    out property <color> good: dark ? #4dd5ab : #087e5f;
-    out property <color> danger: dark ? #ff927e : #b83c2b;
+    out property <color> bg: #252528;
+    out property <color> card: #1d1d20;
+    out property <color> ink: #f4f4f6;
+    out property <color> muted: #b0b0b6;
+    out property <color> line: #3a3a3e;
+    out property <color> accent: #3297ff;
+    out property <color> good: #39d777;
+    out property <color> danger: #ff826f;
 }
 component Label inherits Text {
-    color:Theme.ink; font-size:14px; vertical-alignment:center; overflow:elide;
+    color:Theme.ink; font-size:13px; vertical-alignment:center; overflow:elide;
+}
+component Glyph inherits Image {
+    width:16px;height:16px;image-fit:contain;colorize:Theme.muted;
+}
+component Mark inherits Rectangle {
+    in property <bool> checked;
+    in property <color> tint:Theme.accent;
+    width:15px;height:15px;border-radius:8px;
+    background:checked?tint:transparent;
+    border-width:checked?0px:1.35px;border-color:#a6a6ad;
+    if checked:Glyph {width:13px;height:13px;source:@image-url("icons/check.svg");colorize:white;}
 }
 component Action inherits Rectangle {
     in property <string> label;
+    in property <image> glyph;
     in property <bool> primary;
-    in property <bool> selected;
     in property <bool> danger;
     in property <bool> flat;
     in property <bool> enabled:true;
     callback clicked;
-    min-height:31px; max-height:31px;
-    min-width: caption.preferred-width + 22px; horizontal-stretch:0;
+    private property <bool> has-icon:glyph.width>0;
+    private property <length> extent:caption.preferred-width + (has-icon?21px:0px) + (flat?10px:21px);
+    min-height:27px;max-height:27px;min-width:extent;max-width:extent;
     border-radius:7px;
-    border-width: self.primary || self.flat || self.selected ? 0px : 1px;
-    border-color: Theme.line;
-    background: touch.pressed ? Theme.accent.darker(20%) : primary ? #1769d4 : selected || touch.has-hover ? Theme.hint : flat ? transparent : Theme.card;
-    opacity: enabled ? 1 : 0.48;
+    border-width:flat?0px:1px;
+    border-color:#ffffff13;
+    background: touch.pressed ? #1675ce : primary ? #1688f5 : flat ? (touch.has-hover?#ffffff12:transparent) : touch.has-hover?#737379:#58585e;
+    opacity: enabled ? 1 : 0.42;
+    if has-icon: Glyph {x:root.flat?5px:10px;source:root.glyph;colorize:root.flat?Theme.accent:white;}
     caption := Text {
-        text: root.label;
-        color: root.primary || touch.pressed ? white : root.danger ? Theme.danger : root.selected ? Theme.accent : Theme.ink;
-        horizontal-alignment:center; vertical-alignment:center; font-size:13px; font-weight:root.selected ? 650 : 500;
+        x:(root.flat ? 5px:10px) + (root.has-icon ? 21px:0px);
+        text:root.label;
+        color:root.danger?Theme.danger:root.flat?Theme.accent:white;
+        vertical-alignment:center;font-size:13px;font-weight:500;
     }
-    touch := TouchArea { enabled:root.enabled;mouse-cursor:pointer; clicked=>{root.clicked();} }
+    accessible-role:button;accessible-label:label;
+    touch := TouchArea {enabled:root.enabled;mouse-cursor:pointer;clicked=>{root.clicked();}}
+}
+component Tool inherits Rectangle {
+    in property <image> glyph;
+    in property <string> title;
+    in property <bool> danger;
+    in property <bool> selected;
+    in property <bool> enabled:true;
+    in property <length> size:16px;
+    callback clicked;
+    accessible-role:button;accessible-label:title;
+    width:27px;height:27px;border-radius:6px;
+    background:hit.has-hover||selected?#ffffff14:transparent;
+    opacity:enabled?1:0.32;
+    Glyph {width:root.size;height:root.size;source:root.glyph;colorize:root.selected?Theme.accent:hit.has-hover?(root.danger?Theme.danger:white):Theme.muted;}
+    hit:=TouchArea {enabled:root.enabled;mouse-cursor:pointer;clicked=>{root.clicked();}}
+}
+component Segments inherits Rectangle {
+    in property <[string]> labels;
+    in property <int> index;
+    in property <bool> enabled:true;
+    in property <bool> accent;
+    callback choose(int,string);
+    height:29px;border-radius:8px;background:#353539;
+    HorizontalLayout {padding:3px;spacing:1px;
+        for txt[i] in root.labels:Rectangle {
+            horizontal-stretch:1;border-radius:6px;
+            background:i==root.index?(root.accent?#177fe7:#626268):touch.has-hover?#ffffff0e:transparent;
+            accessible-role:button;accessible-label:txt;
+            Label {text:txt;font-weight:i==root.index?600:400;horizontal-alignment:center;}
+            touch:=TouchArea{enabled:root.enabled;mouse-cursor:pointer;clicked=>{root.choose(i,txt);}}
+        }
+    }
+}
+component Stat inherits VerticalLayout {
+    in property <string> title;
+    in property <string> value;
+    in property <image> glyph;
+    spacing:3px;alignment:center;
+    HorizontalLayout {height:15px;spacing:4px;
+        Glyph {width:14px;height:14px;source:root.glyph;}
+        Label {text:root.title;color:Theme.muted;font-size:12px;}
+    }
+    Label {text:root.value;height:18px;}
+}
+component RuleColumn inherits VerticalLayout {
+    in property <bool> proxy;
+    in property <[Entry]> items;
+    callback act(string,string);
+    spacing:8px;
+    HorizontalLayout {height:18px;spacing:6px;
+        Glyph{source:root.proxy?@image-url("icons/globe.svg"):@image-url("icons/direct.svg");colorize:Theme.ink;}
+        Label{text:root.proxy?"强制代理":"强制直连";font-weight:600;}
+        Label{text:root.items.length;color:Theme.muted;width:38px;horizontal-alignment:right;}
+    }
+    Rectangle {background:Theme.card;border-radius:10px;clip:true;vertical-stretch:1;
+        if root.items.length==0:Label{text:"暂无规则";color:Theme.muted;horizontal-alignment:center;}
+        ListView {x:5px;y:4px;width:parent.width - 10px;height:parent.height - 8px;
+            for rule in root.items:Rectangle{height:38px;
+                HorizontalLayout{padding-top:5px;padding-left:7px;spacing:4px;
+                    Label{text:rule.title;height:27px;horizontal-stretch:1;}
+                    Tool{glyph:root.proxy?@image-url("icons/right.svg"):@image-url("icons/left.svg");title:root.proxy?"改为直连":"改为代理";clicked=>{root.act("flip",rule.id);}}
+                    Tool{glyph:@image-url("icons/del.svg");title:"移除规则";danger:true;clicked=>{root.act("open-remove",rule.id);}}
+                }
+                Rectangle{x:6px;y:parent.height - 1px;width:parent.width - 12px;height:1px;background:#ffffff0e;}
+            }
+        }
+    }
 }
 export component VeyKiteWindow inherits Window {
     out property <image> kite: @image-url("kite.png");
     icon: root.kite;
-    title: "VeyKite"; preferred-width:790px; preferred-height:594px; min-width:730px; min-height:500px;
-    background:Theme.bg;default-font-size:14px;
+    title: "VeyKite"; preferred-width:704px; preferred-height:564px; min-width:672px; min-height:482px;
+    background:Theme.bg;default-font-size:13px;
     in property <[Entry]> rows;
     in property <[string]> schemes;
+    in property <[string]> tabs;
     in-out property <int> tab;
     in-out property <string> query;
     in-out property <bool> sort;
@@ -53,7 +134,18 @@ export component VeyKiteWindow inherits Window {
     in property <string> selected;
     in property <string> active;
     in property <string> viewed;
-    in property <string> speed;
+    in property <string> down;
+    in property <string> up;
+    in property <string> connection;
+    in property <int> node-count;
+    in property <string> link-host;
+    in property <string> fallback;
+    in property <[Entry]> direct-rows;
+    in property <[Entry]> proxy-rows;
+    private property <int> rule-type;
+    private property <int> previous-tab;
+    init => {Palette.color-scheme = ColorScheme.dark;}
+
     in property <string> message;
     in property <string> update-text;
     in property <string> update-action;
@@ -87,119 +179,176 @@ export component VeyKiteWindow inherits Window {
     changed sort => {root.refresh();}
     changed filter => {root.refresh();}
     VerticalLayout {
-        Rectangle { height:65px; background:Theme.card;
-            HorizontalLayout { padding-left:22px;padding-right:22px;padding-top:17px;padding-bottom:16px;spacing:4px;
-                Image {width:32px; height:32px; source:root.kite; image-fit:contain;}
-                Label {text:" VeyKite";font-size:21px;font-weight:750;width:104px;}
-                Rectangle { horizontal-stretch:1; }
-                for title[i] in ["节点","订阅","规则","日志","测试链接","设置"]: Action {label:title;flat:true;selected:root.tab==i;clicked=>{root.tab=i;root.query="";root.act("tab","");}}
+        Rectangle {height:55px;
+            Image {x:19px;width:26px;height:26px;source:root.kite;image-fit:contain;}
+            Label {x:51px;width:85px;text:"VeyKite";font-size:18px;font-weight:650;}
+            Segments {width:min(412px,parent.width - 266px);labels:["节点","订阅","规则","日志","测试链接"];index:root.tab;
+                choose(i,title)=>{root.tab=i;root.query="";root.act("tab","");}
+            }
+            Tool {x:parent.width - 47px;size:20px;glyph:@image-url("icons/gear.svg");title:"设置";selected:root.tab==5;
+                clicked=>{if root.tab==5 {root.tab=root.previous-tab;} else {root.previous-tab=root.tab;root.tab=5;}root.query="";root.act("tab","");}
             }
         }
-        Rectangle {height:1px;background:Theme.line;}
+        Rectangle{height:1px;background:#ffffff26;}
         VerticalLayout {
-            padding-left:22px;padding-right:22px;padding-top:17px;padding-bottom:14px;spacing:13px;
-            if root.tab==0: Rectangle {
-                background:Theme.card;border-radius:11px;height:82px;border-width:1px;border-color:Theme.line;
-                HorizontalLayout {padding:15px;spacing:18px;
-                    VerticalLayout {horizontal-stretch:4;spacing:4px;
-                        Label{text:root.status;color:root.online?Theme.good:Theme.muted;font-size:15px;font-weight:700;}
-                        Label{text:root.selected;}
+            padding-left:20px;padding-right:20px;padding-top:17px;padding-bottom:18px;spacing:12px;
+            if root.tab==0:HorizontalLayout {height:42px;spacing:14px;
+                VerticalLayout{spacing:3px;alignment:center;horizontal-stretch:1;
+                    HorizontalLayout{height:17px;spacing:6px;
+                        Mark{checked:root.online;tint:Theme.good;}
+                        Label{text:root.status;color:root.online?Theme.good:Theme.ink;font-weight:600;}
                     }
-                    VerticalLayout {horizontal-stretch:3;spacing:4px; Label{text:"当前规则";color:Theme.muted;font-size:12px;} Label{text:root.active;}}
-                    VerticalLayout {horizontal-stretch:4;spacing:4px; Label{text:"下载  /  上传";color:Theme.muted;font-size:12px;} Label{text:root.speed;}}
-                    Action {label:root.online?"断开":!root.current && root.installed?"更新服务":"连接";primary:!root.online;enabled:!root.busy;clicked=>{root.act("connect","");}}
+                    Label{text:root.selected;color:Theme.muted;font-size:12px;height:17px;}
+                }
+                Stat{title:"当前规则";value:root.active;glyph:@image-url("icons/list.svg");width:104px;}
+                Stat{title:"下载";value:root.down;glyph:@image-url("icons/down.svg");width:78px;}
+                Stat{title:"上传";value:root.up;glyph:@image-url("icons/up.svg");width:78px;}
+                Rectangle {width:204px;
+                    Segments {labels:["系统代理","TUN","关闭"];accent:true;enabled:!root.busy;
+                        index:root.connection=="系统代理"?0:root.connection=="TUN"?1:2;
+                        choose(i,title)=>{root.act("mode",title);}
+                    }
                 }
             }
-            if root.proxy && root.tab==0: Label {text:"检测到系统代理，部分流量可能仍走原代理。";color:Theme.danger;height:20px;}
-            if root.tab==0: HorizontalLayout {height:33px;spacing:9px;
-                LineEdit {placeholder-text:"搜索节点";text <=> root.query;}
+            if root.proxy && root.tab==0 && root.connection=="TUN": Label {text:"检测到其他系统代理，部分应用可能仍走原代理。";color:#ffb355;height:18px;}
+            if root.tab==0:Rectangle{height:1px;background:#ffffff26;}
+            if root.tab==0 && root.node-count>0:HorizontalLayout {height:29px;spacing:9px;
+                LineEdit {placeholder-text:"搜索节点";text <=> root.query;horizontal-stretch:1;}
+                Rectangle{width:118px;HorizontalLayout{spacing:4px;Rectangle{width:16px;Glyph{source:@image-url("icons/link.svg");colorize:Theme.accent;}}
+                    Label{text:root.link-host;color:Theme.accent;font-size:12px;}
+                }TouchArea{mouse-cursor:pointer;clicked=>{root.tab=4;root.query="";root.act("tab","");}}}
                 CheckBox {text:"按延迟排序";checked <=> root.sort;}
-                Action {label:"测试延迟";enabled:!root.busy;clicked=>{root.act("test","");}}
-                Action {label:"＋ 添加节点";primary:true;clicked=>{root.act("open-node","");}}
+                Action {label:"测试延迟";glyph:@image-url("icons/test.svg");enabled:!root.busy;clicked=>{root.act("test","");}}
+                Action {label:"添加节点";glyph:@image-url("icons/plus.svg");primary:true;clicked=>{root.act("open-node","");}}
             }
-            if root.tab==1: HorizontalLayout {height:33px;spacing:10px;
-                Label{text:"自动更新";horizontal-stretch:0;}
-                ComboBox {model:["手动","每 1 小时","每 6 小时","每 12 小时","每 24 小时"];current-index:root.interval;selected(v)=>{root.act("hours",self.current-index);}}
+            if root.tab==1: HorizontalLayout {height:29px;spacing:9px;
+                Label{text:"自动更新";width:55px;}
+                ComboBox {width:122px;model:["手动","每 1 小时","每 6 小时","每 12 小时","每 24 小时"];current-index:root.interval;selected(v)=>{root.act("hours",self.current-index);}}
                 Rectangle {horizontal-stretch:1;}
-                Action {label:"全部更新";enabled:!root.busy;clicked=>{root.act("refresh","");}}
-                Action {label:"导入 v2rayN";clicked=>{root.act("import","");}}
-                Action {label:"＋ 添加订阅";primary:true;clicked=>{root.act("open-feed","");}}
+                Action {label:"全部更新";glyph:@image-url("icons/update.svg");enabled:!root.busy && root.rows.length>0;clicked=>{root.act("refresh","");}}
+                Action {label:"从 v2rayN 导入";glyph:@image-url("icons/import.svg");clicked=>{root.act("import","");}}
+                Action {label:"添加订阅";glyph:@image-url("icons/plus.svg");primary:true;clicked=>{root.act("open-feed","");}}
             }
-            if root.tab==2: HorizontalLayout {height:33px;spacing:8px;
-                ComboBox {model:root.schemes;current-value:root.viewed;selected(v)=>{root.act("view",v);}}
-                Action {label:root.viewed==root.active?"已启用":"启用";primary:root.viewed!=root.active;enabled:root.viewed!=root.active;clicked=>{root.act("activate",root.viewed);}}
-                Action {label:"复制";clicked=>{root.act("open-copy",root.viewed);}}
-                if root.custom: Action {label:"重命名";clicked=>{root.act("open-rename",root.viewed);}}
-                if root.custom: Action {label:"删除方案";danger:true;enabled:root.viewed!=root.active;clicked=>{root.act("open-drop",root.viewed);}}
-            }
-            if root.tab==2 && root.editable: HorizontalLayout {spacing:8px;height:33px;
-                LineEdit {placeholder-text:"域名、网址、IP 或 CIDR 网段";text <=> root.query;}
-                Action {label:"添加代理";primary:true;enabled:root.query!="";clicked=>{root.act("proxy",root.query);}}
-                Action {label:"添加直连";enabled:root.query!="";clicked=>{root.act("direct",root.query);}}
-            }
-            if root.tab==3: HorizontalLayout {height:33px;spacing:6px;
-                for title[i] in ["全部","info","error"]: Action {label:title;selected:root.filter==i;clicked=>{root.filter=i;}}
-                LineEdit {placeholder-text:"搜索进程、PID、域名、IP 或规则";text <=> root.query;}
-                Action{label:"清空";danger:true;clicked=>{root.act("open-clear","");}}
-            }
-            if root.tab==4: HorizontalLayout {height:33px;
-                Label{text:"测速时使用所选链接，保存链接不会发起请求。";color:Theme.muted;}
-                Action {label:"＋ 添加链接";primary:true;clicked=>{root.act("open-link","");}}
-            }
-            if root.tab!=5: Rectangle {
-                background:Theme.card; border-radius:11px;clip:true;border-color:Theme.line;border-width:1px;vertical-stretch:1;
-                if root.rows.length==0: VerticalLayout {alignment:center;spacing:15px;
-                    Label{horizontal-alignment:center;text:root.tab==0?root.query!=""?"没有匹配的节点":"添加订阅或粘贴单个节点链接即可开始":root.tab==1?"尚未添加订阅":root.tab==2?root.editable?"尚未设置例外规则":"内置方案为只读，复制后即可编辑":"没有匹配的记录";color:Theme.muted;}
-                    if root.tab==0 && root.query=="":HorizontalLayout{alignment:center;Action {label:"添加订阅";clicked=>{root.tab=1;root.act("open-feed","");}}}
+            if root.tab==2: HorizontalLayout {height:29px;spacing:6px;
+                for title[i] in root.tabs: Rectangle {
+                    width:title==root.active?101px:85px;clip:true;height:28px;border-radius:7px;
+                    background:root.viewed==title?#203e5f:hit.has-hover?#ffffff10:transparent;
+                    HorizontalLayout {padding-left:8px;padding-right:8px;spacing:5px;
+                        if title==root.active:Rectangle{width:15px;Mark{checked:true;tint:Theme.good;}}
+                        Label{text:title;horizontal-alignment:center;}
+                    }
+                    hit:=TouchArea{mouse-cursor:pointer;clicked=>{root.act("view",title);}}
                 }
-                ListView { x:1px;y:1px;width:parent.width - 2px;height:parent.height - 2px;
-                    for entry in root.rows: Rectangle {
-                        height:entry.subtitle=="" ? 46px : 61px; background:entry.active?Theme.hint:area.has-hover?Theme.bg:transparent;
-                        area:=TouchArea {clicked=>{root.act("row",entry.id);}}
-                        HorizontalLayout {padding-left:15px;padding-right:11px;spacing:10px;
-                            if root.tab==0 || root.tab==4: Label {text:entry.active?"●":"○";color:entry.active?Theme.accent:Theme.muted;width:18px;font-size:17px;}
-                            VerticalLayout {alignment:center;spacing:3px;
-                                Label{text:entry.title;font-weight:entry.active?650:500;color:entry.warn?Theme.danger:entry.active?Theme.accent:Theme.ink;}
-                                if entry.subtitle!="": Label{text:entry.subtitle;font-size:12px;color:Theme.muted;}
+                Rectangle{horizontal-stretch:1;}
+                if root.schemes.length>4:ComboBox {width:154px;model:root.schemes;current-value:root.viewed;selected(v)=>{root.act("view",v);}}
+            }
+            if root.tab==2:HorizontalLayout {height:28px;spacing:8px;
+                Label{text:"默认策略 · "+root.fallback;color:Theme.muted;}
+                if root.custom:Tool{glyph:@image-url("icons/edit.svg");title:"重命名";clicked=>{root.act("open-rename",root.viewed);}}
+                if root.custom:Tool{glyph:@image-url("icons/del.svg");title:"删除方案";danger:true;enabled:root.viewed!=root.active;clicked=>{root.act("open-drop",root.viewed);}}
+                if root.editable:Action {label:"复制";glyph:@image-url("icons/copy.svg");clicked=>{root.act("open-copy",root.viewed);}}
+                if root.viewed==root.active:Rectangle{width:15px;Mark{checked:true;tint:Theme.good;}}
+                if root.viewed==root.active:Label{text:"已启用";width:45px;color:Theme.good;}
+                if root.viewed!=root.active:Action{label:"启用";primary:true;enabled:!root.busy;clicked=>{root.act("activate",root.viewed);}}
+            }
+            if root.tab==2 && root.editable:HorizontalLayout {spacing:9px;height:29px;
+                LineEdit {placeholder-text:"域名、网址、IP 或 CIDR 网段";text <=> root.query;accepted=>{if root.query!="" {root.act(root.rule-type==0?"proxy":"direct",root.query);}}}
+                Segments{width:132px;labels:["代理","直连"];index:root.rule-type;choose(i,title)=>{root.rule-type=i;}}
+                Action {label:"添加";glyph:@image-url("icons/plus.svg");primary:true;enabled:!root.busy && root.query!="";clicked=>{root.act(root.rule-type==0?"proxy":"direct",root.query);}}
+            }
+            if root.tab==2 && root.editable:HorizontalLayout {spacing:13px;vertical-stretch:1;
+                RuleColumn {proxy:true;items:root.proxy-rows;act(k,id)=>{root.act(k,id);}}
+                Rectangle {width:1px;background:#ffffff24;}
+                RuleColumn {items:root.direct-rows;act(k,id)=>{root.act(k,id);}}
+            }
+            if root.tab==2 && !root.editable:VerticalLayout {alignment:center;spacing:13px;vertical-stretch:1;
+                Label{text:"内置方案 · 只读";horizontal-alignment:center;color:Theme.muted;}
+                HorizontalLayout{alignment:center;Action{label:"复制并编辑";glyph:@image-url("icons/copy.svg");clicked=>{root.act("open-copy",root.viewed);}}}
+            }
+            if root.tab==3: HorizontalLayout {height:29px;spacing:10px;
+                Segments {width:186px;labels:["全部","info","error"];index:root.filter;choose(i,title)=>{root.filter=i;}}
+                LineEdit {placeholder-text:"搜索应用、进程、PID、域名、IP 或规则";text <=> root.query;}
+                Label{text:root.rows.length+" 条";width:56px;horizontal-alignment:right;color:Theme.muted;}
+                Tool{glyph:@image-url("icons/del.svg");title:"清空全部日志";danger:true;clicked=>{root.act("open-clear","");}}
+            }
+            if root.tab==4: HorizontalLayout {height:28px;spacing:7px;
+                Rectangle{width:16px;Glyph{source:@image-url("icons/link.svg");colorize:Theme.ink;}}
+                Label{text:"测试链接";font-weight:600;horizontal-stretch:1;}
+                Action {label:"添加链接";glyph:@image-url("icons/plus.svg");primary:true;clicked=>{root.act("open-link","");}}
+            }
+            if root.tab!=5 && root.tab!=2 && root.rows.length==0: VerticalLayout {alignment:center;spacing:14px;vertical-stretch:1;
+                Label{horizontal-alignment:center;text:root.tab==0?root.query!=""?"没有匹配的节点":"暂无节点":root.tab==1?"暂无订阅":"没有匹配的记录";color:Theme.muted;font-size:15px;}
+                if root.tab==0 && root.query=="":HorizontalLayout{alignment:center;spacing:10px;
+                    Action{label:"管理订阅";glyph:@image-url("icons/link.svg");clicked=>{root.tab=1;root.act("tab","");}}
+                    Action{label:"添加节点";glyph:@image-url("icons/plus.svg");primary:true;clicked=>{root.act("open-node","");}}
+                }
+            }
+            if root.tab!=5 && root.tab!=2 && root.rows.length>0: Rectangle {
+                background:Theme.card;border-radius:10px;clip:true;border-color:#ffffff0e;border-width:1px;vertical-stretch:1;
+                ListView {x:6px;y:4px;width:parent.width - 12px;height:parent.height - 8px;
+                    for entry[i] in root.rows: Rectangle {
+                        height:root.tab==1?58px:root.tab==4?51px:root.tab==3 && entry.subtitle!=""?53px:37px;
+                        background:area.has-hover && (root.tab==0 || root.tab==4)?#ffffff09:transparent;
+                        area:=TouchArea {enabled:root.tab==0 || root.tab==4;mouse-cursor:pointer;clicked=>{root.act("row",entry.id);}}
+                        HorizontalLayout {height:27px;padding-left:11px;padding-right:6px;spacing:9px;
+                            if root.tab==0 || root.tab==4:Rectangle{width:19px;Mark{checked:entry.active;}}
+                            if root.tab==1:Rectangle{width:16px;Glyph{source:@image-url("icons/link.svg");colorize:Theme.accent;}}
+                            if root.tab==3:Label{text:entry.tag;color:Theme.muted;width:62px;font-size:12px;}
+                            if root.tab==3:Label{text:entry.warn?"error":"info";color:entry.warn?Theme.danger:Theme.muted;width:39px;font-size:12px;}
+                            Rectangle{horizontal-stretch:1;
+                                VerticalLayout {y:entry.subtitle!="" && root.tab!=0 ? -5px : 0px;height:entry.subtitle!="" && root.tab!=0 ? 37px:27px;alignment:center;spacing:3px;
+                                    Label{text:entry.title;font-weight:root.tab==1?600:400;color:root.tab==3 && entry.warn?Theme.danger:Theme.ink;}
+                                    if entry.subtitle!="" && root.tab!=0:Label{text:entry.subtitle;font-size:12px;color:Theme.muted;}
+                                }
                             }
-                            if entry.tag!="": Label{text:entry.tag;horizontal-alignment:right;color:entry.warn?Theme.danger:Theme.muted;font-size:13px;width:96px;}
-                            if root.tab==1: Action{label:"更新";flat:true;clicked=>{root.act("refresh",entry.id);}}
-                            if root.tab==1 || root.tab==4: Action{label:"编辑";flat:true;clicked=>{root.act(root.tab==1?"open-feed":"open-link",entry.id);}}
-                            if root.tab==2: Action{label:entry.tag=="代理"?"改为直连":"改为代理";flat:true;clicked=>{root.act("flip",entry.id);}}
-                            if entry.local || root.tab==1 || root.tab==2 || root.tab==4: Action{label:"移除";flat:true;danger:true;clicked=>{root.act("open-remove",entry.id);}}
-                            if root.tab==3 && entry.local==false && entry.id!="":Action{label:"复制";flat:true;clicked=>{root.act("copy-target",entry.id);}}
+                            if root.tab==0 && entry.local:Label{text:"手动";color:Theme.muted;width:28px;font-size:12px;}
+                            if root.tab==0:Label{text:entry.tag;horizontal-alignment:right;color:entry.warn?#ffad58:entry.tag=="未测试"?Theme.muted:Theme.ink;width:71px;}
+                            if root.tab==1:Tool{glyph:@image-url("icons/update.svg");title:"更新";clicked=>{root.act("refresh",entry.id);}}
+                            if root.tab==1 || root.tab==4:Tool{glyph:@image-url("icons/edit.svg");title:"编辑";clicked=>{root.act(root.tab==1?"open-feed":"open-link",entry.id);}}
+                            if entry.local || root.tab==1 || root.tab==4:Tool{glyph:@image-url("icons/del.svg");title:"移除";enabled:root.tab!=4 || root.rows.length>1;danger:true;clicked=>{root.act("open-remove",entry.id);}}
+                            if root.tab==3 && entry.id!="":Tool{glyph:@image-url("icons/copy.svg");title:"复制目标";clicked=>{root.act("copy-target",entry.id);}}
                         }
-                        Rectangle{ y:parent.height - 1px;height:1px;background:Theme.line; }
+                        if i<root.rows.length - 1:Rectangle{x:1px;y:parent.height - 1px;width:parent.width - 2px;height:1px;background:#ffffff0e;}
                     }
                 }
             }
-            if root.tab==5: Rectangle {background:Theme.card;border-radius:11px;vertical-stretch:1;
-                VerticalLayout {padding:22px;spacing:17px;alignment:start;
-                    Label{text:"VeyKite  "+root.version;font-size:21px;font-weight:700;}
-                    HorizontalLayout {Label{text:root.update-text;color:Theme.muted;} Action{label:root.update-action;primary:true;clicked=>{root.act("update","");}}}
-                    Rectangle {height:1px;background:Theme.line;}
-                    HorizontalLayout {Label{text:"登录时启动";}Action{label:root.login?"关闭":"开启";clicked=>{root.act("login","");}}}
-                    HorizontalLayout {spacing:10px;Label{text:root.session-tun?"Windows 连接时授权，断开后结束 TUN 进程":root.current?"TUN 服务已安装":root.installed?"TUN 服务待更新":"TUN 服务未安装";}
-                        if !root.current:Action{label:root.installed?"更新服务":"安装服务";clicked=>{root.act("open-install","");}}
-                        if root.installed:Action{label:"卸载服务";danger:true;clicked=>{root.act("open-uninstall","");}}
-                    }
-                    Label{text:"测速链接    "+root.test-url;color:Theme.muted;}
-                    Label{text:"Made with Slint   ·   Mihomo v1.19.35";color:Theme.muted;font-size:12px;}
-                    HorizontalLayout {alignment:end;Action{label:"退出 VeyKite";clicked=>{root.act("quit","");}}}
+            if root.tab==5:VerticalLayout {spacing:15px;alignment:start;
+                HorizontalLayout {height:32px;spacing:9px;
+                    Image {width:30px;source:root.kite;image-fit:contain;}
+                    Label{text:"VeyKite  "+root.version;font-size:17px;font-weight:650;}
+                    Action{label:"退出 VeyKite";clicked=>{root.act("quit","");}}
                 }
+                Rectangle{height:186px;background:Theme.card;border-radius:10px;
+                    VerticalLayout {padding-left:16px;padding-right:13px;padding-top:16px;padding-bottom:16px;spacing:17px;
+                        HorizontalLayout {height:28px;Label{text:root.update-text;color:Theme.muted;} Action{label:root.update-action;primary:true;clicked=>{root.act("update","");}}}
+                        Rectangle{height:1px;background:Theme.line;}
+                        HorizontalLayout {height:28px;Label{text:"登录时启动";}Action{label:root.login?"关闭":"开启";clicked=>{root.act("login","");}}}
+                        Rectangle{height:1px;background:Theme.line;}
+                        HorizontalLayout {height:28px;spacing:8px;Label{text:root.session-tun?"TUN 模式需要 Windows 管理员授权":root.current?"TUN 服务已安装":root.installed?"TUN 服务待更新":"TUN 服务未安装";}
+                            if !root.current:Action{label:root.installed?"更新服务":"安装服务";clicked=>{root.act("open-install","");}}
+                            if root.installed:Action{label:"卸载服务";danger:true;clicked=>{root.act("open-uninstall","");}}
+                        }
+                    }
+                }
+                Label{text:"测速链接    "+root.test-url;color:Theme.muted;font-size:12px;}
+                Label{text:"Made with Slint   ·   Mihomo v1.19.35";color:Theme.muted;font-size:12px;}
+                Rectangle{vertical-stretch:1;}
             }
         }
-        HorizontalLayout {height:37px;padding-left:23px;padding-right:23px;spacing:12px;
-            Label{text:root.message;color:root.failed?Theme.danger:root.busy?Theme.accent:Theme.muted;font-size:13px;}
-            Label{text:root.summary;horizontal-alignment:right;horizontal-stretch:0;color:Theme.muted;font-size:12px;}
+        Rectangle {height:1px;background:#ffffff26;}
+        HorizontalLayout {height:36px;padding-left:20px;padding-right:20px;spacing:10px;
+            Rectangle{width:8px; Rectangle{height:8px;width:8px;border-radius:4px;background:root.failed?Theme.danger:root.busy?Theme.accent:root.online?Theme.good:Theme.muted;}}
+            Label{text:root.message;color:root.failed?Theme.danger:Theme.muted;font-size:12px;horizontal-stretch:1;}
+            Label{text:root.summary;horizontal-alignment:right;width:175px;color:Theme.muted;font-size:12px;}
         }
     }
     if root.dialog!="": Rectangle {
-        background:#07182c66;
+        background:#0008;
         TouchArea{}
-        Rectangle {width:474px;height:box.preferred-height;background:Theme.card;border-radius:15px;
+        Rectangle {width:474px;height:box.preferred-height;background:#2b2b2f;border-radius:13px;border-width:1px;border-color:#545459;
             box:=VerticalLayout {padding:24px;spacing:12px;
-                Label{text:root.heading;font-size:18px;font-weight:700;}
+                Label{text:root.heading;font-size:16px;font-weight:700;}
+                if !root.form && root.item!="" && root.dialog!="remove1": Text {text:root.item;color:Theme.muted;wrap:word-wrap;max-height:65px;overflow:elide;}
                 if root.form: LineEdit {text <=> root.first;placeholder-text:root.feed?"HTTPS 订阅链接":root.dialog=="node"?"粘贴一条节点分享链接":root.dialog=="link"?"https://example.org":"方案名称";input-type:root.secret && root.mask?InputType.password:InputType.text;}
                 if root.secret: LineEdit{text <=> root.second;placeholder-text:"名称（可选）";}
                 if root.feed: LineEdit{text <=> root.third;placeholder-text:"User-Agent（可选）";}
